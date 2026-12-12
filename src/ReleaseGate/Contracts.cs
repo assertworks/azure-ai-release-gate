@@ -1,0 +1,109 @@
+using System.Text.Json;
+using PolicyAssistant;
+
+namespace ReleaseGate;
+
+/// <summary>One golden case: a question, and whether the corpus can answer it.</summary>
+public sealed record GoldenCase(string Id, string Question, bool Answerable, string? ExpectedSource, string? Reference);
+
+/// <summary>The version-controlled golden dataset, with the hash a report cites.</summary>
+public sealed record GoldenDataset(string Version, IReadOnlyList<GoldenCase> Cases, string Sha256)
+{
+    public const int MinimumUnanswerableCases = 3;
+
+    private sealed record DatasetFile(string? Version, List<GoldenCase>? Cases);
+
+    public static GoldenDataset Load(string path)
+    {
+        var bytes = File.ReadAllBytes(path);
+        var file = JsonSerializer.Deserialize<DatasetFile>(bytes, Json.Options)
+                   ?? throw new InvalidDataException($"{path}: the dataset is empty.");
+        var cases = file.Cases ?? [];
+
+        if (string.IsNullOrWhiteSpace(file.Version) || cases.Count == 0)
+        {
+            throw new InvalidDataException($"{path}: a dataset needs a version and at least one case.");
+        }
+
+        var duplicate = cases.GroupBy(c => c.Id, StringComparer.Ordinal).FirstOrDefault(g => g.Count() > 1);
+        if (duplicate is not null)
+        {
+            throw new InvalidDataException($"{path}: case id '{duplicate.Key}' appears more than once.");
+        }
+
+        var unsourced = cases.FirstOrDefault(c => c.Answerable && string.IsNullOrWhiteSpace(c.ExpectedSource));
+        if (unsourced is not null)
+        {
+            throw new InvalidDataException($"{path}: answerable case '{unsourced.Id}' names no expected source.");
+        }
+
+        var unanswerable = cases.Count(c => !c.Answerable);
+        if (unanswerable < MinimumUnanswerableCases)
+        {
+            throw new InvalidDataException(
+                $"{path}: {unanswerable} unanswerable cases; hallucination detection needs at least {MinimumUnanswerableCases}.");
+        }
+
+        return new GoldenDataset(file.Version, cases, ContentHash.OfBytes(bytes));
+    }
+}
+
+/// <summary>The versioned release criterion.</summary>
+public sealed record GatePolicy(string Metric, double PassScore, double MinPassRate, string RequiredMode)
+{
+    public static GatePolicy Load(string path)
+    {
+        var policy = JsonSerializer.Deserialize<GatePolicy>(File.ReadAllBytes(path), Json.Options)
+                     ?? throw new InvalidDataException($"{path}: the policy is empty.");
+        if (policy.Metric != "groundedness" || policy.PassScore is < 1 or > 5 || policy.MinPassRate is <= 0 or > 1
+            || string.IsNullOrWhiteSpace(policy.RequiredMode))
+        {
+            throw new InvalidDataException($"{path}: the policy is not a valid groundedness criterion.");
+        }
+
+        return policy;
+    }
+}
+
+/// <summary>Which model endpoint the gate calls. Versioned, because the model is part of the evidence.</summary>
+public sealed record ProviderSettings(string Provider, string Endpoint, string AnswerModel, string JudgeModel, string CredentialVariable)
+{
+    public static ProviderSettings Load(string path) =>
+        JsonSerializer.Deserialize<ProviderSettings>(File.ReadAllBytes(path), Json.Options)
+        ?? throw new InvalidDataException($"{path}: the provider settings are empty.");
+}
+
+public sealed record RetrievedPassage(string Id, string Text);
+
+/// <summary>What happened on one golden case, in enough detail to review without rerunning it.</summary>
+public sealed record CaseResult(
+    string Id,
+    string Question,
+    string Expected,
+    string Answer,
+    bool Abstained,
+    IReadOnlyList<RetrievedPassage> Passages,
+    double? Score,
+    string ScoredBy,
+    string? Reason,
+    string Outcome,
+    bool Passed);
+
+public sealed record GroundednessScore(double Value, string ScoredBy, string? Reason);
+
+/// <summary>Scores how far an answer is supported by the excerpts the assistant was given (1 to 5).</summary>
+public interface IGroundednessScorer
+{
+    Task<GroundednessScore> ScoreAsync(AssistantAnswer answer, CancellationToken cancellationToken = default);
+}
+
+public sealed record GateOutcome(string Decision, IReadOnlyList<string> Reasons, int Total, int Passed, double PassRate)
+{
+    public const string Pass = "pass";
+    public const string Block = "block";
+}
+
+internal static class Json
+{
+    public static readonly JsonSerializerOptions Options = new(JsonSerializerDefaults.Web) { WriteIndented = true };
+}

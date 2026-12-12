@@ -1,0 +1,9 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/PolicyAssistant/PolicyAssistant.csproj" />
+    <Project Path="src/ReleaseGate/ReleaseGate.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/ReleaseGate.Tests/ReleaseGate.Tests.csproj" />
+  </Folder>
+</Solution>

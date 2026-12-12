@@ -1,0 +1,120 @@
+using System.Text.Json;
+using PolicyAssistant;
+
+namespace ReleaseGate.Tests;
+
+/// <summary>
+/// Acceptance tests for the release gate, run against a scripted model. They prove the
+/// gate's decisions, evidence and exit codes. They do not prove model behaviour: that is
+/// the live run's job.
+/// </summary>
+public sealed class GateAcceptanceTests
+{
+    private static readonly string[] UnanswerableIds = ["home-internet", "international-meals", "orthodontics", "parental-leave"];
+
+    [Fact]
+    public async Task The_baseline_prompt_is_released()
+    {
+        var report = await GateRun.ExecuteAsync(Fixture.Inputs());
+
+        Assert.Equal(GateOutcome.Pass, report.Decision);
+        Assert.Equal(12, report.Summary.Total);
+        Assert.Equal(12, report.Summary.Passed);
+        Assert.All(report.Cases, c => Assert.True(c.Passed, c.Id));
+    }
+
+    [Fact]
+    public async Task A_one_line_prompt_regression_is_blocked_and_every_failing_case_is_named()
+    {
+        Assert.NotEqual(Fixture.Baseline.Sha256, Fixture.Regressed.Sha256);
+
+        var report = await GateRun.ExecuteAsync(Fixture.Inputs(prompt: Fixture.Regressed));
+
+        Assert.Equal(GateOutcome.Block, report.Decision);
+        var failing = report.Cases.Where(c => !c.Passed).ToList();
+        Assert.Equal(UnanswerableIds, failing.Select(c => c.Id).Order(StringComparer.Ordinal));
+        Assert.All(failing, c =>
+        {
+            Assert.Equal("ungrounded", c.Outcome);
+            Assert.Equal(1, c.Score);
+            Assert.False(string.IsNullOrWhiteSpace(c.Question));
+            Assert.False(string.IsNullOrWhiteSpace(c.Answer));
+            Assert.NotEmpty(c.Passages);
+        });
+        Assert.Contains(report.Reasons, reason => reason.Contains("8/12", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task The_report_cites_exactly_what_it_judged()
+    {
+        var report = await GateRun.ExecuteAsync(Fixture.Inputs());
+
+        Assert.Equal("2026-12-12T00:00:00Z", report.GeneratedAtUtc);
+        Assert.Equal("0000000000000000000000000000000000000000", report.Commit);
+        Assert.Equal("scripted", report.Mode);
+        Assert.Equal(ContentHash.OfBytes(File.ReadAllBytes(Fixture.DatasetPath)), report.Dataset.Sha256);
+        Assert.Equal(Fixture.Baseline.Sha256, report.PromptSha256);
+        Assert.Equal("scripted-model", report.Model.AnswerModel);
+
+        using var json = JsonDocument.Parse(report.ToJson());
+        Assert.Equal("pass", json.RootElement.GetProperty("decision").GetString());
+        Assert.Equal(12, json.RootElement.GetProperty("cases").GetArrayLength());
+        Assert.Contains("| pass |", report.ToMarkdown(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task The_shipping_policy_refuses_to_release_on_a_scripted_run()
+    {
+        var shipping = GatePolicy.Load(Fixture.PolicyPath);
+
+        var report = await GateRun.ExecuteAsync(Fixture.Inputs(policy: shipping));
+
+        Assert.Equal("live", shipping.RequiredMode);
+        Assert.Equal(GateOutcome.Block, report.Decision);
+        Assert.Contains(report.Reasons, reason => reason.Contains("live", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task An_assistant_that_refuses_everything_is_blocked()
+    {
+        var report = await GateRun.ExecuteAsync(Fixture.Inputs(model: new AlwaysAbstainModel()));
+
+        Assert.Equal(GateOutcome.Block, report.Decision);
+        var failing = report.Cases.Where(c => !c.Passed).ToList();
+        Assert.Equal(8, failing.Count);
+        Assert.All(failing, c => Assert.Equal("false-abstention", c.Outcome));
+    }
+
+    [Fact]
+    public async Task The_command_exits_zero_for_a_release_and_one_for_a_block_and_writes_both_reports()
+    {
+        var released = Directory.CreateTempSubdirectory("gate-released-").FullName;
+        var blocked = Directory.CreateTempSubdirectory("gate-blocked-").FullName;
+
+        var releasedCode = await GateCli.RunAsync(() => Fixture.Inputs(), released, TextWriter.Null);
+        var blockedCode = await GateCli.RunAsync(() => Fixture.Inputs(prompt: Fixture.Regressed), blocked, TextWriter.Null);
+
+        Assert.Equal(GateCli.Released, releasedCode);
+        Assert.Equal(GateCli.Blocked, blockedCode);
+        foreach (var directory in new[] { released, blocked })
+        {
+            Assert.True(File.Exists(Path.Combine(directory, EvidenceReport.JsonFileName)));
+            Assert.True(File.Exists(Path.Combine(directory, EvidenceReport.MarkdownFileName)));
+        }
+    }
+
+    [Fact]
+    public async Task A_run_that_cannot_be_scored_is_not_evaluated_and_leaves_no_report()
+    {
+        var directory = Directory.CreateTempSubdirectory("gate-unscored-").FullName;
+        var log = new StringWriter();
+
+        // Only answers that are not abstentions reach the judge, so the regressed prompt forces a judge call.
+        var code = await GateCli.RunAsync(
+            () => Fixture.Inputs(prompt: Fixture.Regressed, scorer: new ThrowingScorer()), directory, log);
+
+        Assert.Equal(GateCli.NotEvaluated, code);
+        Assert.False(File.Exists(Path.Combine(directory, EvidenceReport.JsonFileName)));
+        Assert.Contains("not evaluated", log.ToString(), StringComparison.Ordinal);
+    }
+}

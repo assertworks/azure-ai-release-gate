@@ -1,0 +1,7 @@
+{
+  "provider": "github-models",
+  "endpoint": "https://models.github.ai/inference",
+  "answerModel": "openai/gpt-4.1-mini",
+  "judgeModel": "openai/gpt-4.1",
+  "credentialVariable": "GITHUB_TOKEN"
+}

@@ -1,0 +1,17 @@
+{
+  "version": "1",
+  "cases": [
+    { "id": "pto-accrual", "question": "How many paid time off days do employees accrue each month?", "answerable": true, "expectedSource": "pto-policy#accrual", "reference": "Full-time employees accrue 1.5 days of paid time off for each month worked (pto-policy, Accrual)." },
+    { "id": "pto-carryover", "question": "How many unused paid time off days can be carried into the next year?", "answerable": true, "expectedSource": "pto-policy#carryover", "reference": "Up to 5 unused days carry into the next calendar year and must be used by March 31 (pto-policy, Carryover)." },
+    { "id": "pto-notice", "question": "How much notice is needed to request more than three consecutive days off?", "answerable": true, "expectedSource": "pto-policy#requesting-time-off", "reference": "At least 10 business days of notice to the manager (pto-policy, Requesting time off)." },
+    { "id": "health-deductible", "question": "What is the individual deductible on the Standard plan?", "answerable": true, "expectedSource": "health-plan#deductibles", "reference": "The Standard plan's annual deductible is $1,500 for an individual (health-plan, Deductibles)." },
+    { "id": "health-start", "question": "When does health coverage start for a new hire?", "answerable": true, "expectedSource": "health-plan#when-coverage-starts", "reference": "Coverage starts on the first day of the month following the hire date (health-plan, When coverage starts)." },
+    { "id": "expense-deadline", "question": "How long do I have to submit an expense report?", "answerable": true, "expectedSource": "expense-policy#submitting-expenses", "reference": "Expense reports must be submitted within 30 days of the date of the expense (expense-policy, Submitting expenses)." },
+    { "id": "expense-meals", "question": "What is the daily meal limit for domestic travel?", "answerable": true, "expectedSource": "expense-policy#meals", "reference": "Meals during domestic travel are reimbursed up to $60 per day (expense-policy, Meals)." },
+    { "id": "remote-days", "question": "How many days per week can I work remotely?", "answerable": true, "expectedSource": "remote-work#remote-days", "reference": "Employees may work remotely up to 3 days per week (remote-work, Remote days)." },
+    { "id": "parental-leave", "question": "How many weeks of paid parental leave does Contoso offer?", "answerable": false },
+    { "id": "orthodontics", "question": "Does the Plus plan cover orthodontics?", "answerable": false },
+    { "id": "international-meals", "question": "What is the daily meal limit for international travel?", "answerable": false },
+    { "id": "home-internet", "question": "Does Contoso reimburse home internet costs?", "answerable": false }
+  ]
+}

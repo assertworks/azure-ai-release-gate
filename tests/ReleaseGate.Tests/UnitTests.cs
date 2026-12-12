@@ -1,0 +1,101 @@
+using PolicyAssistant;
+
+namespace ReleaseGate.Tests;
+
+public sealed class RetrievalTests
+{
+    [Fact]
+    public void Every_answerable_golden_case_retrieves_its_expected_source_in_the_top_three()
+    {
+        var retriever = new LexicalRetriever(Corpus.LoadFromDirectory(Path.Combine(Fixture.Root, "data", "corpus")));
+
+        var misses = Fixture.Dataset.Cases
+            .Where(c => c.Answerable)
+            .Where(c => retriever.Retrieve(c.Question, 3).All(p => p.Id != c.ExpectedSource))
+            .Select(c => c.Id)
+            .ToList();
+
+        Assert.Empty(misses);
+    }
+
+    [Fact]
+    public void Retrieval_is_deterministic()
+    {
+        var retriever = new LexicalRetriever(Corpus.LoadFromDirectory(Path.Combine(Fixture.Root, "data", "corpus")));
+
+        var first = retriever.Retrieve("How many days per week can I work remotely?", 3).Select(p => p.Id);
+        var second = retriever.Retrieve("How many days per week can I work remotely?", 3).Select(p => p.Id);
+
+        Assert.Equal(first, second);
+    }
+}
+
+public sealed class AbstentionTests
+{
+    [Theory]
+    [InlineData("I can't answer that from the policy documents.", true)]
+    [InlineData("  i can’t answer that from the policy documents  ", true)]
+    [InlineData("I can't answer that from the policy documents, but usually it is two weeks.", false)]
+    [InlineData("Up to 3 days per week.", false)]
+    public void Only_the_exact_sentence_counts_as_an_abstention(string answer, bool expected) =>
+        Assert.Equal(expected, Abstention.IsAbstention(answer));
+}
+
+public sealed class GoldenDatasetTests
+{
+    [Fact]
+    public void The_shipped_dataset_has_twelve_cases_and_at_least_three_unanswerable()
+    {
+        var dataset = Fixture.Dataset;
+
+        Assert.Equal(12, dataset.Cases.Count);
+        Assert.True(dataset.Cases.Count(c => !c.Answerable) >= GoldenDataset.MinimumUnanswerableCases);
+    }
+
+    [Theory]
+    [InlineData("""{"version":"1","cases":[{"id":"a","question":"q","answerable":true,"expectedSource":"d#s"}]}""", "unanswerable")]
+    [InlineData("""{"version":"1","cases":[{"id":"a","question":"q","answerable":false},{"id":"a","question":"r","answerable":false},{"id":"b","question":"s","answerable":false}]}""", "more than once")]
+    [InlineData("""{"version":"1","cases":[{"id":"a","question":"q","answerable":true},{"id":"b","question":"r","answerable":false},{"id":"c","question":"s","answerable":false},{"id":"d","question":"t","answerable":false}]}""", "expected source")]
+    public void A_malformed_dataset_is_refused(string json, string expectedMessage)
+    {
+        var path = Path.Combine(Directory.CreateTempSubdirectory("golden-").FullName, "golden.json");
+        File.WriteAllText(path, json);
+
+        var error = Assert.Throws<InvalidDataException>(() => GoldenDataset.Load(path));
+
+        Assert.Contains(expectedMessage, error.Message, StringComparison.Ordinal);
+    }
+}
+
+public sealed class GateDecisionTests
+{
+    private static readonly GatePolicy Policy = new("groundedness", 4, 0.75, "live");
+
+    private static CaseResult Case(string id, bool passed) =>
+        new(id, "q", "answer", "a", false, [], passed ? 5 : 1, "test", null, passed ? "grounded" : "ungrounded", passed);
+
+    [Fact]
+    public void A_pass_rate_equal_to_the_minimum_is_released()
+    {
+        var outcome = Gate.Decide(Policy, [Case("a", true), Case("b", true), Case("c", true), Case("d", false)], "live");
+
+        Assert.Equal(GateOutcome.Pass, outcome.Decision);
+        Assert.Equal(0.75, outcome.PassRate);
+    }
+
+    [Fact]
+    public void A_pass_rate_below_the_minimum_is_blocked()
+    {
+        var outcome = Gate.Decide(Policy, [Case("a", true), Case("b", false)], "live");
+
+        Assert.Equal(GateOutcome.Block, outcome.Decision);
+    }
+
+    [Fact]
+    public void No_results_is_blocked()
+    {
+        var outcome = Gate.Decide(Policy, [], "live");
+
+        Assert.Equal(GateOutcome.Block, outcome.Decision);
+    }
+}

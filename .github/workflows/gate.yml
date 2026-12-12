@@ -1,0 +1,52 @@
+name: gate
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: build and test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - run: dotnet test AiReleaseGate.slnx --configuration Release
+
+  release-gate:
+    name: release gate
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      models: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - name: Evaluate the golden dataset against the live model
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GATE_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: dotnet run --project src/ReleaseGate --configuration Release -- run --out artifacts/gate
+      - name: Publish the decision
+        if: always()
+        run: |
+          if [ -f artifacts/gate/gate-report.md ]; then
+            cat artifacts/gate/gate-report.md >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "Gate not evaluated: no report was written, so nothing is released." >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: gate-report
+          path: artifacts/gate
+          if-no-files-found: warn
