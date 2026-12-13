@@ -99,6 +99,16 @@ A review of the fourth version got past it three ways, each by editing a file ou
 
 The last two rows ran the test job's own `run` steps, read from the workflow file, in a local shell. No runner has run them. With the floor lowered to 1 by hand, the filtered results still fail on the second check, which names the workflow test. With no results file the step exits 1. An unchanged copy passes both steps.
 
+An independent review of the repair reproduced every cell of that table and then got past it three more ways, each through a build file:
+
+| Edit | Result |
+|---|---|
+| A `PathMap` setting that maps the repository root to a committed copy of it | Not caught: the tests read the copy |
+| A targets file with an empty `VSTest` target, beside a committed results file | Not caught: the step reads a file this run did not write |
+| The test file dropped from the build, and a new file holding a test of the same name with 60 padding tests | Not caught: the step checks the name, not the test |
+
+These are not repaired. The same review found that `ContinuousIntegrationBuild`, set in a checkout that has a remote, makes 36 of 90 tests fail, because the tests' root comes from a source path that the setting remaps. The setting is not in this repository.
+
 The reviewed copy does not stop anyone changing the workflow and the copy together in plain text. It makes that change deliberate and visible in review. Whether GitHub would have honoured the edits that got through earlier versions was never observed; nothing has run there.
 
 ## What it does not show
