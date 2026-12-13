@@ -81,7 +81,7 @@ Terraform, with the `azurerm` provider for Azure and the `github` provider for t
 - `terraform test` checks the design against mocked providers. It needs no account and creates nothing, so it runs on every pull request.
 - The environment is disposable. `terraform destroy` removes every Azure resource and the four variables; the AI resource is purged so its name is free again. While it is gone the workflow cannot sign in, the required `release gate` check fails, and nothing merges: no environment, no release.
 - Applying twice changes nothing, which is the idempotence test.
-- State is local and never committed. It holds resource ids and no credential, because the resource has no usable key.
+- State is local and never committed. The resource has no usable key, but the provider has fields for its keys and what it writes there has not been checked, so the state file is treated as sensitive.
 
 Not built: creating the environment inside each pipeline run. That needs a standing identity allowed to create resources and grant roles, trusted from a public repository's workflow, which is a much wider grant than the inference-only identity here.
 

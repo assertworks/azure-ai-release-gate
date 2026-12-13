@@ -18,7 +18,7 @@ A judge can also be wrong in one direction. On 2026-12-12 a 12B local judge gave
 2. **Judge every other claim.** An answer to an answerable question makes claims. A judge model scores how far the retrieved excerpts support them (1 to 5), using `GroundednessEvaluator`. The case passes at or above the policy's pass score.
 3. **Check the judge against the labels.** The judge still scores an answer to an unanswerable question. The label says that answer is unsupported, so a score at or above the pass score is a judge error. The report counts them (`judgeChecked`, `judgeDisagreed`) and says so in its summary.
 4. **Fail closed.** A run that cannot be scored exits 2 and writes no report. Exit 1 is a block with a report. Only exit 0 releases.
-5. **Only a live run releases.** The shipped policy requires mode `live`. Tests use a scripted model and a scripted judge; their reports say `scripted` and the shipped policy blocks them.
+5. **Only a live run releases.** The shipped policy requires mode `live`. Tests use a scripted model and a scripted judge; their reports say `scripted` and the shipped policy blocks them. The mode separates a command-line run from a test run and nothing more: every command-line run says `live`, whichever provider it called. The report names the provider and both models.
 6. **The criterion is versioned.** The pass score and minimum pass rate live in `gate/policy.json`. The values there now are placeholders until a live baseline and its run-to-run spread are measured.
 
 ## Consequences

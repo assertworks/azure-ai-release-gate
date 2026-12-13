@@ -1,6 +1,6 @@
 # AI release gate
 
-A defective AI change should not reach production because nobody measured it. This repository shows one enforceable control: a pull request that changes an assistant's prompt is evaluated against a version-controlled golden dataset, and it merges only if every answer is supported by the documents the assistant was given.
+A defective AI change should not reach production because nobody measured it. This repository shows one enforceable control: a pull request that changes an assistant's prompt is evaluated against a version-controlled golden dataset, and it is released only if the assistant refuses what the documents cannot answer and every other answer is supported by the documents it was given. [Known limits](#known-limits) says what this does not yet stop.
 
 ## What is here
 
@@ -44,3 +44,15 @@ The gate signs in to Azure OpenAI as your identity; no key is stored. It expects
 | Same commit, same decision, five runs out of five | Not yet measured |
 
 All data in this repository is synthetic. Contoso is a fictitious company.
+
+## Known limits
+
+Found by two independent reviews on 2026-12-12 and not yet fixed.
+
+| Limit | Consequence |
+|---|---|
+| A pull request runs its own copy of the workflow, the gate, the policy and the dataset, and no review is required | Its author can weaken the gate, or replace the job, and the required check still turns green. The same pull request runs with the pipeline's Azure sign-in |
+| The gate measures groundedness, not correctness | An answer that quotes a retrieved excerpt but answers a different question is released. The golden reference answers are not compared |
+| The required checks are matched by name, and the actions are pinned by tag, not by commit | Anything that can post a status with the right name satisfies the rule; a moved tag runs inside the job that holds the Azure sign-in |
+| The policy and dataset loaders accept weak values | A pass score of 1, or a dataset with no answerable case, loads without complaint |
+| The pipeline has never run | Everything about GitHub and Azure behaviour here is designed and tested against mocks, not observed |

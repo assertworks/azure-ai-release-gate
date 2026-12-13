@@ -12,10 +12,13 @@ source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 REPO="$2"
 require_tools gh jq
 
-gh api "repos/$REPO/branches/main" >/dev/null 2>&1 || {
-  echo "main does not exist on $REPO yet. Push main first, then run this again." >&2
+if ! branch_error="$(gh api "repos/$REPO/branches/main" 2>&1 >/dev/null)"; then
+  case "$branch_error" in
+    *404*) echo "main does not exist on $REPO yet. Push main first, then run this again." >&2 ;;
+    *) echo "main on $REPO could not be read: $branch_error" >&2 ;;
+  esac
   exit 1
-}
+fi
 
 ruleset_id="$(gh api "repos/$REPO/rulesets" --jq "[.[] | select(.name == \"$RULESET_NAME\") | .id][0] // empty")"
 if [ -z "$ruleset_id" ]; then
@@ -24,6 +27,8 @@ else
   gh api --method PUT "repos/$REPO/rulesets/$ruleset_id" --input "$INFRA_DIR/ruleset.json" >/dev/null
 fi
 
-applied="$(gh api "repos/$REPO/rules/branches/main" --jq '[.[] | select(.type == "required_status_checks") | .parameters.required_status_checks[].context] | sort')"
-[ "$(jq -c . <<<"$applied")" = "$REQUIRED_CHECKS" ] || { echo "the ruleset was sent but main does not report the required checks: $applied" >&2; exit 1; }
+rules="$(gh api "repos/$REPO/rules/branches/main")"
+applied="$(jq -c '[.[] | select(.type == "required_status_checks") | .parameters.required_status_checks[].context] | sort' <<<"$rules")"
+[ "$applied" = "$REQUIRED_CHECKS" ] || { echo "the ruleset was sent but main does not report the required checks: $applied" >&2; exit 1; }
+jq -e 'any(.[]; .type == "pull_request")' <<<"$rules" >/dev/null || { echo "the ruleset was sent but main does not require a pull request." >&2; exit 1; }
 echo "main on $REPO now requires a pull request and: $(jq -r 'join(", ")' <<<"$REQUIRED_CHECKS")"

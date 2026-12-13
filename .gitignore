@@ -491,4 +491,5 @@ $RECYCLE.BIN/
 .terraform/
 *.tfstate
 *.tfstate.*
+*.tfplan
 crash.log

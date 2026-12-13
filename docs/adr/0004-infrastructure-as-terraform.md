@@ -18,7 +18,7 @@ Describe the environment in Terraform and treat it as disposable.
 - **Tested without an account.** `terraform test` runs the design's properties against mocked providers on every pull request: key access off, pinned model versions, two federated subjects, one inference role, four variables and no secret.
 - **Created and destroyed by command.** `terraform apply` creates it; `terraform destroy` removes it and purges the AI resource. The ruleset on `main` is applied separately and stays.
 - **Fail closed when absent.** With the environment destroyed the workflow cannot sign in, so the required `release gate` check fails and nothing merges.
-- **Local state, not committed.** It holds resource ids and no credential.
+- **Local state, not committed.** It holds resource ids. The provider also has fields for the AI resource's two keys; whether it fills them when key access is off has not been checked, so the state file is treated as sensitive either way.
 
 ## Alternatives
 
