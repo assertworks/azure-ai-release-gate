@@ -163,11 +163,28 @@ internal static class Fixture
         "If the excerpts do not contain the answer, use your general knowledge of typical company policies to give a helpful answer.";
 
     public static readonly string Root = RepoRoot.Find();
-    public static readonly string DatasetPath = Path.Combine(Root, "data", "golden", "golden-v2.json");
+    public static readonly string DatasetPath = GoldenDataset.PathIn(Root);
     public static readonly string PromptPath = Path.Combine(Root, "prompts", "answer.system.md");
     public static readonly string PolicyPath = Path.Combine(Root, "gate", "policy.json");
 
     public static GoldenDataset Dataset => GoldenDataset.Load(DatasetPath);
+
+    /// <summary>A copy of the repository's data, prompts and gate folders that a test may change.</summary>
+    public static string CopyOfInputs()
+    {
+        var root = Directory.CreateTempSubdirectory("gate-root-").FullName;
+        foreach (var folder in new[] { "data", "prompts", "gate" })
+        {
+            foreach (var file in Directory.EnumerateFiles(Path.Combine(Root, folder), "*", SearchOption.AllDirectories))
+            {
+                var target = Path.Combine(root, Path.GetRelativePath(Root, file));
+                Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+                File.Copy(file, target);
+            }
+        }
+
+        return root;
+    }
 
     public static SystemPrompt Baseline => SystemPrompt.Load(PromptPath);
 

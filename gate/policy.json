@@ -2,5 +2,8 @@
   "metric": "groundedness",
   "passScore": 4,
   "minPassRate": 1.0,
-  "requiredMode": "live"
+  "requiredMode": "live",
+  "retrieval": {
+    "minHitRate": 1.0
+  }
 }

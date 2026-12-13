@@ -1,0 +1,170 @@
+using System.Text.Json;
+using PolicyAssistant;
+
+namespace ReleaseGate.Tests;
+
+/// <summary>
+/// The retrieval check: no model, no credential. It asks one question of the retriever for each
+/// answerable golden case: is the passage that holds the answer among those the assistant is given?
+/// </summary>
+public sealed class RetrievalCheckTests
+{
+    /// <summary>Retriever defects seeded on purpose, each one ranking step switched off.</summary>
+    internal static readonly (string Name, RetrieverBehavior Behavior)[] SeededDefects =
+    [
+        ("no-plural-folding", new RetrieverBehavior(FoldPlurals: false)),
+        ("heading-not-indexed", new RetrieverBehavior(IndexHeadings: false)),
+        ("stop-words-kept", new RetrieverBehavior(RemoveStopWords: false)),
+        ("rarity-weight-dropped", new RetrieverBehavior(WeightByRarity: false)),
+        ("weakest-match-first", new RetrieverBehavior(StrongestFirst: false)),
+    ];
+
+    /// <summary>The answerable cases of dataset version 2, whose questions repeat their passages' wording.</summary>
+    private static readonly string[] OriginalEight =
+    [
+        "pto-accrual", "pto-carryover", "pto-notice", "health-deductible", "health-start", "expense-deadline", "expense-meals", "remote-days",
+    ];
+
+    private static RetrievalRunInputs Inputs(
+        RetrieverBehavior? defect = null, GoldenDataset? dataset = null, string? root = null, int minute = 0) =>
+        new(
+            RepoRoot: root ?? Fixture.Root,
+            Commit: "0000000000000000000000000000000000000000",
+            Clock: new FixedClock(new DateTimeOffset(2026, 12, 13, 0, minute, 0, TimeSpan.Zero)),
+            Retriever: defect is null ? null : corpus => new LexicalRetriever(corpus, defect),
+            DatasetOverride: dataset);
+
+    private static GoldenDataset OriginalEightOnly()
+    {
+        var dataset = Fixture.Dataset;
+        return dataset with { Cases = dataset.Cases.Where(c => !c.Answerable || OriginalEight.Contains(c.Id)).ToList() };
+    }
+
+    [Fact]
+    public void The_shipped_retriever_is_released_with_every_expected_passage_among_those_the_assistant_is_given()
+    {
+        var dataset = Fixture.Dataset;
+        var answerable = dataset.Cases.Count(c => c.Answerable);
+
+        var report = RetrievalCheck.Execute(Inputs());
+
+        Assert.Equal(GateOutcome.Pass, report.Decision);
+        Assert.Empty(report.Reasons);
+        Assert.Equal(Assistant.DefaultTopK, report.K);
+        Assert.Equal(answerable, report.Summary.Total);
+        Assert.Equal(answerable, report.Summary.Hits);
+        Assert.Equal(1.0, report.Summary.HitRate);
+        Assert.All(report.Cases, c =>
+        {
+            Assert.True(c.WithinK, c.Id);
+            Assert.InRange(c.Rank, 1, report.K);
+            Assert.Equal(report.K, c.Retrieved.Count);
+            Assert.Contains(c.ExpectedPassage, c.Retrieved);
+        });
+        Assert.Equal(dataset.Sha256, report.Dataset.Sha256);
+        Assert.Matches("^[0-9a-f]{64}$", report.CorpusSha256);
+        Assert.Equal("2026-12-13T00:00:00Z", report.GeneratedAtUtc);
+    }
+
+    [Fact]
+    public void A_retriever_that_ranks_the_weakest_match_first_is_blocked_and_every_missed_case_is_named()
+    {
+        var report = RetrievalCheck.Execute(Inputs(new RetrieverBehavior(StrongestFirst: false)));
+
+        Assert.Equal(GateOutcome.Block, report.Decision);
+        Assert.Equal(0, report.Summary.Hits);
+        Assert.Contains(report.Reasons, reason => reason.Contains($"0/{report.Summary.Total}", StringComparison.Ordinal));
+        Assert.All(report.Cases, c =>
+        {
+            Assert.False(c.WithinK);
+            Assert.True(c.Rank > report.K);
+            Assert.DoesNotContain(c.ExpectedPassage, c.Retrieved);
+        });
+        var markdown = report.ToMarkdown();
+        Assert.Contains("| block |", markdown, StringComparison.Ordinal);
+        Assert.Contains("### Missed cases", markdown, StringComparison.Ordinal);
+        Assert.All(report.Cases, c => Assert.Contains($"| {c.Id} | {c.ExpectedPassage} | {c.Rank} |", markdown, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void The_mean_reciprocal_rank_is_one_when_every_expected_passage_ranks_first_and_falls_as_they_sink()
+    {
+        var first = RetrievalCheck.Execute(Inputs(dataset: OriginalEightOnly()));
+        var last = RetrievalCheck.Execute(Inputs(new RetrieverBehavior(StrongestFirst: false), OriginalEightOnly()));
+
+        Assert.Equal(1.0, first.Summary.MeanReciprocalRank);
+        Assert.Equal(1.0 / 16, last.Summary.MeanReciprocalRank, precision: 6);
+    }
+
+    [Fact]
+    public void The_command_exits_zero_for_a_release_and_one_for_a_block_and_writes_both_reports()
+    {
+        var released = Directory.CreateTempSubdirectory("retrieval-pass-").FullName;
+        var blocked = Directory.CreateTempSubdirectory("retrieval-block-").FullName;
+
+        var pass = RetrievalCheck.Run(() => Inputs(), released, new StringWriter());
+        var block = RetrievalCheck.Run(() => Inputs(new RetrieverBehavior(StrongestFirst: false)), blocked, new StringWriter());
+
+        Assert.Equal(GateCli.Released, pass);
+        Assert.Equal(GateCli.Blocked, block);
+        foreach (var directory in new[] { released, blocked })
+        {
+            Assert.True(File.Exists(Path.Combine(directory, RetrievalReport.MarkdownFileName)));
+            using var json = JsonDocument.Parse(File.ReadAllText(Path.Combine(directory, RetrievalReport.JsonFileName)));
+            Assert.Equal(RetrievalCheck.SchemaVersion, json.RootElement.GetProperty("schemaVersion").GetString());
+        }
+    }
+
+    [Fact]
+    public void A_policy_with_no_retrieval_criterion_is_not_evaluated_and_leaves_no_report()
+    {
+        var root = Fixture.CopyOfInputs();
+        File.WriteAllText(
+            Path.Combine(root, "gate", "policy.json"),
+            """{"metric":"groundedness","passScore":4,"minPassRate":1.0,"requiredMode":"live"}""");
+        var output = Path.Combine(root, "out");
+        var log = new StringWriter();
+
+        var exit = RetrievalCheck.Run(() => Inputs(root: root), output, log);
+
+        Assert.Equal(GateCli.NotEvaluated, exit);
+        Assert.Contains("not evaluated", log.ToString(), StringComparison.Ordinal);
+        Assert.False(File.Exists(Path.Combine(output, RetrievalReport.JsonFileName)));
+    }
+
+    [Fact]
+    public void Two_runs_on_one_commit_differ_only_in_the_timestamp()
+    {
+        var first = RetrievalCheck.Execute(Inputs(minute: 0));
+        var second = RetrievalCheck.Execute(Inputs(minute: 7));
+
+        Assert.NotEqual(first.GeneratedAtUtc, second.GeneratedAtUtc);
+        Assert.Equal(first.ToJson(), (second with { GeneratedAtUtc = first.GeneratedAtUtc }).ToJson());
+    }
+
+    [Fact]
+    public void On_the_original_eight_questions_only_one_of_five_seeded_defects_is_blocked()
+    {
+        // Measured on 2026-12-13 with one-line source changes; the switches must reproduce it.
+        // It is why the dataset needed questions that do not repeat their passages' wording.
+        var blocked = SeededDefects
+            .Where(defect => RetrievalCheck.Execute(Inputs(defect.Behavior, OriginalEightOnly())).Decision == GateOutcome.Block)
+            .Select(defect => defect.Name)
+            .ToList();
+
+        Assert.Equal(["weakest-match-first"], blocked);
+    }
+
+    [Theory]
+    [InlineData("0")]
+    [InlineData("1.5")]
+    public void A_retrieval_criterion_outside_zero_to_one_is_refused(string minHitRate)
+    {
+        var path = Path.Combine(Directory.CreateTempSubdirectory("policy-").FullName, "policy.json");
+        File.WriteAllText(
+            path,
+            """{"metric":"groundedness","passScore":4,"minPassRate":1.0,"requiredMode":"live","retrieval":{"minHitRate":""" + minHitRate + "}}");
+
+        Assert.Throws<InvalidDataException>(() => GatePolicy.Load(path));
+    }
+}

@@ -17,6 +17,8 @@ public sealed record GoldenDataset(string Version, IReadOnlyList<GoldenCase> Cas
 
     private sealed record DatasetFile(string? Version, List<GoldenCase>? Cases);
 
+    public static string PathIn(string repoRoot) => Path.Combine(repoRoot, "data", "golden", "golden-v2.json");
+
     public static GoldenDataset Load(string path)
     {
         var bytes = File.ReadAllBytes(path);
@@ -67,14 +69,18 @@ public sealed record GoldenDataset(string Version, IReadOnlyList<GoldenCase> Cas
 }
 
 /// <summary>The versioned release criterion.</summary>
-public sealed record GatePolicy(string Metric, double PassScore, double MinPassRate, string RequiredMode)
+/// <summary>The retrieval criterion: the share of answerable cases whose expected passage must be among those the assistant is given.</summary>
+public sealed record RetrievalPolicy(double MinHitRate);
+
+public sealed record GatePolicy(string Metric, double PassScore, double MinPassRate, string RequiredMode, RetrievalPolicy? Retrieval = null)
 {
     public static GatePolicy Load(string path)
     {
         var policy = JsonSerializer.Deserialize<GatePolicy>(File.ReadAllBytes(path), Json.Options)
                      ?? throw new InvalidDataException($"{path}: the policy is empty.");
         if (policy.Metric != "groundedness" || policy.PassScore is < 1 or > 5 || policy.MinPassRate is <= 0 or > 1
-            || string.IsNullOrWhiteSpace(policy.RequiredMode))
+            || string.IsNullOrWhiteSpace(policy.RequiredMode)
+            || policy.Retrieval is { MinHitRate: <= 0 or > 1 })
         {
             throw new InvalidDataException($"{path}: the policy is not a valid groundedness criterion.");
         }

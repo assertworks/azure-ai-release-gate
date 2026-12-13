@@ -38,8 +38,11 @@ public sealed record AssistantAnswer(
 /// The application under test: retrieve policy excerpts, then ask the model to answer from them.
 /// It is deliberately small. The release gate is the product; this is its subject.
 /// </summary>
-public sealed class Assistant(IChatClient chat, LexicalRetriever retriever, SystemPrompt prompt, int topK = 3)
+public sealed class Assistant(IChatClient chat, LexicalRetriever retriever, SystemPrompt prompt, int topK = Assistant.DefaultTopK)
 {
+    /// <summary>How many passages the assistant is given. The retrieval check measures against the same number.</summary>
+    public const int DefaultTopK = 3;
+
     public async Task<AssistantAnswer> AskAsync(string question, CancellationToken cancellationToken = default)
     {
         var passages = retriever.Retrieve(question, topK);
