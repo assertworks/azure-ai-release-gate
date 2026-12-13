@@ -44,7 +44,7 @@ A second review, of `fc9a44d6`, found nothing blocking and one hole: the gate co
 | One-line change | Build | Command | Tests |
 |---|---|---|---|
 | The gate builds its assistant asking for one passage | Does not compile | | |
-| The retriever returns two passages when asked for three | Builds | Blocked, exit 1: every expected passage present, fewer passages than asked on 14 of 14 questions | 8 fail |
+| The retriever returns two passages when asked for three: `.Take(Math.Min(topK, 2))` in place of the retriever's `.Take(...)` line | Builds | Blocked, exit 1: every expected passage present, fewer passages than asked on 14 of 14 questions | 8 fail with that exact line; an independent reviewer's own versions of the change failed 6, 7, 7 and 9 |
 | The assistant stops using the shared retrieval step and asks for one passage | Builds | Passed 14 of 14, exit 0 | 2 fail: the two that compare the check's passages with the gate's and the assistant's |
 | The prompt shows the model one excerpt of the three retrieved | Builds | Passed 14 of 14, exit 0 | 1 fails: the one that reads the message the assistant sends |
 
