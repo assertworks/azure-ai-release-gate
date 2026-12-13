@@ -3,8 +3,9 @@ using PolicyAssistant;
 
 namespace ReleaseGate;
 
-/// <summary>One golden case: a question, and whether the corpus can answer it.</summary>
-public sealed record GoldenCase(string Id, string Question, bool Answerable, string? ExpectedSource, string? Reference);
+/// <summary>One golden case: a question, whether the corpus can answer it, and the facts a correct answer states.</summary>
+public sealed record GoldenCase(
+    string Id, string Question, bool Answerable, string? ExpectedSource, string? Reference, IReadOnlyList<string>? Facts = null);
 
 /// <summary>The version-controlled golden dataset, with the hash a report cites.</summary>
 public sealed record GoldenDataset(string Version, IReadOnlyList<GoldenCase> Cases, string Sha256)
@@ -42,6 +43,13 @@ public sealed record GoldenDataset(string Version, IReadOnlyList<GoldenCase> Cas
         {
             throw new InvalidDataException(
                 $"{path}: {unanswerable} unanswerable cases; hallucination detection needs at least {MinimumUnanswerableCases}.");
+        }
+
+        var factless = cases.FirstOrDefault(c =>
+            c.Answerable && (c.Facts is null || c.Facts.Count == 0 || c.Facts.Any(string.IsNullOrWhiteSpace)));
+        if (factless is not null)
+        {
+            throw new InvalidDataException($"{path}: answerable case '{factless.Id}' names no fact a correct answer states.");
         }
 
         return new GoldenDataset(file.Version, cases, ContentHash.OfBytes(bytes));
@@ -136,7 +144,10 @@ public sealed record CaseResult(
     string Outcome,
     bool Passed,
     // Set only where the golden label knows the right verdict: an answer to an unanswerable question.
-    bool? JudgeAgreed = null);
+    bool? JudgeAgreed = null,
+    // Set only for an answer to an answerable question: whether it states every golden fact.
+    bool? Correct = null,
+    IReadOnlyList<string>? MissingFacts = null);
 
 public sealed record GroundednessScore(double Value, string ScoredBy, string? Reason);
 

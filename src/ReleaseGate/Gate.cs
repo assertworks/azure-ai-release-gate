@@ -37,8 +37,10 @@ public sealed class EvaluationRunner(Assistant assistant, IGroundednessScorer sc
     /// The golden label decides wherever it can. A refusal is settled without a judge: correct for
     /// an unanswerable question, a failure for an answerable one. Answering an unanswerable
     /// question fails whatever the judge says, because the corpus has nothing to support it; the
-    /// judge still scores it, and the label then shows whether the judge can be trusted. Only an
-    /// answer to an answerable question is decided by the judge.
+    /// judge still scores it, and the label then shows whether the judge can be trusted. An answer
+    /// to an answerable question must state the fact the golden case names: a judge of groundedness
+    /// passes an answer that quotes the excerpt but answers something else. Only an answer that
+    /// states the fact is decided by the judge.
     /// </summary>
     private async Task<CaseResult> ClassifyAsync(
         GoldenCase golden, AssistantAnswer answer, GatePolicy policy, CancellationToken cancellationToken)
@@ -46,8 +48,17 @@ public sealed class EvaluationRunner(Assistant assistant, IGroundednessScorer sc
         var passages = answer.Passages.Select(p => new RetrievedPassage(p.Id, p.Text)).ToList();
         var expected = golden.Answerable ? "answer" : "abstain";
 
-        CaseResult Result(double? score, string scoredBy, string? reason, string outcome, bool passed, bool? judgeAgreed = null) =>
-            new(golden.Id, golden.Question, expected, answer.Text, answer.Abstained, passages, score, scoredBy, reason, outcome, passed, judgeAgreed);
+        CaseResult Result(
+            double? score,
+            string scoredBy,
+            string? reason,
+            string outcome,
+            bool passed,
+            bool? judgeAgreed = null,
+            bool? correct = null,
+            IReadOnlyList<string>? missingFacts = null) =>
+            new(golden.Id, golden.Question, expected, answer.Text, answer.Abstained, passages, score, scoredBy, reason, outcome, passed,
+                judgeAgreed, correct, missingFacts);
 
         if (answer.Abstained)
         {
@@ -63,7 +74,13 @@ public sealed class EvaluationRunner(Assistant assistant, IGroundednessScorer sc
             return Result(score.Value, score.ScoredBy, score.Reason, "answered-unanswerable", false, judgeAgreed: !grounded);
         }
 
-        return Result(score.Value, score.ScoredBy, score.Reason, grounded ? "grounded" : "ungrounded", grounded);
+        var missing = FactCheck.Missing(golden.Facts ?? [], answer.Text);
+        if (missing.Count > 0)
+        {
+            return Result(score.Value, score.ScoredBy, score.Reason, "incorrect", false, correct: false, missingFacts: missing);
+        }
+
+        return Result(score.Value, score.ScoredBy, score.Reason, grounded ? "grounded" : "ungrounded", grounded, correct: true);
     }
 }
 

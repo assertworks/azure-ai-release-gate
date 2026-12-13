@@ -8,7 +8,7 @@ A defective AI change should not reach production because nobody measured it. Th
 |---|---|
 | `src/PolicyAssistant` | The application under test: a small retrieval assistant over synthetic policy documents |
 | `src/ReleaseGate` | The gate: runs the golden dataset, scores groundedness, applies the policy, writes the evidence report |
-| `data/golden/golden-v1.json` | 12 golden cases; 4 have no answer in the corpus |
+| `data/golden/golden-v2.json` | 12 golden cases; 4 have no answer in the corpus, and the other 8 name the fact a correct answer states |
 | `prompts/answer.system.md` | The prompt under test |
 | `gate/policy.json` | The release criterion |
 | `.github/workflows/gate.yml` | The pipeline: build and test, infrastructure tests, secret scan, then the live gate |
@@ -37,7 +37,7 @@ The gate signs in to Azure OpenAI as your identity; no key is stored. It expects
 
 | Claim | State |
 |---|---|
-| Gate logic, evidence report and exit codes | Verified by 39 automated tests |
+| Gate logic, evidence report and exit codes | Verified by 58 automated tests |
 | Infrastructure (Terraform) | 12 of 12 design tests pass against mocked providers. Never planned or applied against a subscription; the live checks fail as expected with nothing provisioned |
 | Live evaluation against a model | Run end to end on local open-weight models: the baseline prompt was released (12 of 12, exit 0) and the one-line regression was blocked (8 of 12, exit 1). The judge scored the blocked answers at or above the pass score, so the golden labels are what blocked them ([reports](docs/evidence/2026-12-12-local-models)). Not yet run on Azure OpenAI, and never in the pipeline |
 | Pipeline blocks a regressed prompt and releases the fix | Not yet run |
@@ -52,7 +52,7 @@ Found by two independent reviews on 2026-12-12 and not yet fixed.
 | Limit | Consequence |
 |---|---|
 | A pull request runs its own copy of the workflow, the gate, the policy and the dataset, and no second person has to review it | Its author can weaken the gate, or replace the job, and the required check still turns green. Azure access is closed off: the sign-in works only from an environment that waits for the approver, so such a run cannot reach the models or spend unless it is approved. Stopping the replacement itself needs a second reviewer or organization-level rules |
-| The gate measures groundedness, not correctness | An answer that quotes a retrieved excerpt but answers a different question is released. The golden reference answers are not compared |
+| Correctness is a fact check, not a comparison of meaning | An answer must state the fact its golden case names, so a grounded answer with the wrong figure is blocked. A wrong value stated beside the right one passes, and a correct answer that spells a number as a word is blocked. No live run has exercised this check yet |
 | The required checks are matched by name, and the actions are pinned by tag, not by commit | Anything that can post a status with the right name satisfies the rule; a moved tag runs inside the job that holds the Azure sign-in |
 | The policy and dataset loaders accept weak values | A pass score of 1, or a dataset with no answerable case, loads without complaint |
 | The pipeline has never run | Everything about GitHub and Azure behaviour here is designed and tested against mocks, not observed |

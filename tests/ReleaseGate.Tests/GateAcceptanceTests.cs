@@ -67,6 +67,44 @@ public sealed class GateAcceptanceTests
     }
 
     [Fact]
+    public async Task A_grounded_answer_that_states_the_wrong_figure_is_blocked()
+    {
+        // Quoted word for word from the excerpt the question retrieves, so a groundedness judge is right to pass it.
+        const string otherPlan = "The Plus plan has an annual deductible of $500 for an individual and $1,000 for a family.";
+        var dataset = Fixture.Dataset;
+
+        var report = await GateRun.ExecuteAsync(Fixture.Inputs(
+            model: new OneWrongAnswerModel(dataset, "health-deductible", otherPlan),
+            scorer: new QuotingScorer(dataset)));
+
+        Assert.Equal(GateOutcome.Block, report.Decision);
+        var failing = Assert.Single(report.Cases, c => !c.Passed);
+        Assert.Equal("health-deductible", failing.Id);
+        Assert.Equal("incorrect", failing.Outcome);
+        Assert.Equal(5, failing.Score);
+        Assert.False(failing.Correct);
+        Assert.Equal(["1,500"], failing.MissingFacts);
+        Assert.Null(failing.JudgeAgreed);
+        Assert.Equal(8, report.Summary.CorrectnessChecked);
+        Assert.Equal(1, report.Summary.Incorrect);
+        Assert.Contains("1 of 8 answers to answerable questions did not state the expected fact", report.ToMarkdown(), StringComparison.Ordinal);
+        Assert.Contains("| 1,500 |", report.ToMarkdown(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Correctness_is_checked_only_where_the_golden_case_names_a_fact()
+    {
+        var baseline = await GateRun.ExecuteAsync(Fixture.Inputs());
+        var regressed = await GateRun.ExecuteAsync(Fixture.Inputs(prompt: Fixture.Regressed));
+
+        Assert.All(baseline.Cases, c => Assert.Equal(c.Expected == "answer" ? true : null, c.Correct));
+        Assert.All(regressed.Cases.Where(c => c.Expected == "abstain"), c => Assert.Null(c.Correct));
+        Assert.Equal(8, baseline.Summary.CorrectnessChecked);
+        Assert.Equal(0, baseline.Summary.Incorrect);
+        Assert.DoesNotContain("did not state the expected fact", baseline.ToMarkdown(), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task The_label_cannot_check_the_judge_where_the_assistant_refuses_or_the_corpus_has_the_answer()
     {
         var report = await GateRun.ExecuteAsync(Fixture.Inputs());

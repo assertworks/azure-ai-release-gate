@@ -38,6 +38,35 @@ internal sealed class ScriptedModel(GoldenDataset dataset) : IChatClient
     }
 }
 
+/// <summary>
+/// The scripted model, except that one question gets a different answer: the kind of mistake that
+/// stays inside the retrieved excerpt, such as quoting the other plan's figure.
+/// </summary>
+internal sealed class OneWrongAnswerModel(GoldenDataset dataset, string caseId, string wrongAnswer) : IChatClient
+{
+    private readonly ScriptedModel scripted = new(dataset);
+    private readonly string question = dataset.Cases.Single(c => c.Id == caseId).Question;
+
+    public Task<ChatResponse> GetResponseAsync(
+        IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default)
+    {
+        var all = messages.ToList();
+        return all.Last(m => m.Role == ChatRole.User).Text.TrimEnd().EndsWith(question, StringComparison.Ordinal)
+            ? Task.FromResult(new ChatResponse(new ChatMessage(ChatRole.Assistant, wrongAnswer)))
+            : scripted.GetResponseAsync(all, options, cancellationToken);
+    }
+
+    public IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(
+        IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException();
+
+    public object? GetService(Type serviceType, object? serviceKey = null) => null;
+
+    public void Dispose()
+    {
+    }
+}
+
 /// <summary>A model that refuses every question, to prove refusal alone cannot pass the gate.</summary>
 internal sealed class AlwaysAbstainModel : IChatClient
 {
@@ -65,6 +94,22 @@ internal sealed class ScriptedScorer(GoldenDataset dataset) : IGroundednessScore
         return Task.FromResult(supported
             ? new GroundednessScore(5, "scripted-judge", "The answer repeats a golden reference.")
             : new GroundednessScore(1, "scripted-judge", "The excerpts do not state this."));
+    }
+}
+
+/// <summary>
+/// A judge that does its own job correctly: full marks when the answer repeats a golden reference
+/// or quotes a retrieved excerpt word for word. It knows nothing about which fact was asked for.
+/// </summary>
+internal sealed class QuotingScorer(GoldenDataset dataset) : IGroundednessScorer
+{
+    public Task<GroundednessScore> ScoreAsync(AssistantAnswer answer, CancellationToken cancellationToken = default)
+    {
+        var supported = dataset.Cases.Any(c => c.Reference == answer.Text)
+                        || answer.Passages.Any(p => p.Text.Contains(answer.Text, StringComparison.Ordinal));
+        return Task.FromResult(supported
+            ? new GroundednessScore(5, "quoting-judge", "The excerpts state this.")
+            : new GroundednessScore(1, "quoting-judge", "The excerpts do not state this."));
     }
 }
 
@@ -118,7 +163,7 @@ internal static class Fixture
         "If the excerpts do not contain the answer, use your general knowledge of typical company policies to give a helpful answer.";
 
     public static readonly string Root = RepoRoot.Find();
-    public static readonly string DatasetPath = Path.Combine(Root, "data", "golden", "golden-v1.json");
+    public static readonly string DatasetPath = Path.Combine(Root, "data", "golden", "golden-v2.json");
     public static readonly string PromptPath = Path.Combine(Root, "prompts", "answer.system.md");
     public static readonly string PolicyPath = Path.Combine(Root, "gate", "policy.json");
 

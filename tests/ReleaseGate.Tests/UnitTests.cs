@@ -53,10 +53,26 @@ public sealed class GoldenDatasetTests
         Assert.True(dataset.Cases.Count(c => !c.Answerable) >= GoldenDataset.MinimumUnanswerableCases);
     }
 
+    [Fact]
+    public void Every_golden_fact_is_stated_by_its_own_reference_and_by_the_passage_it_names()
+    {
+        var passages = Corpus.LoadFromDirectory(Path.Combine(Fixture.Root, "data", "corpus")).Passages.ToDictionary(p => p.Id, p => p.Text);
+        var answerable = Fixture.Dataset.Cases.Where(c => c.Answerable).ToList();
+
+        Assert.Equal(8, answerable.Count);
+        Assert.All(answerable, c =>
+        {
+            Assert.NotEmpty(c.Facts!);
+            Assert.Empty(FactCheck.Missing(c.Facts!, c.Reference!));
+            Assert.Empty(FactCheck.Missing(c.Facts!, passages[c.ExpectedSource!]));
+        });
+    }
+
     [Theory]
     [InlineData("""{"version":"1","cases":[{"id":"a","question":"q","answerable":true,"expectedSource":"d#s"}]}""", "unanswerable")]
     [InlineData("""{"version":"1","cases":[{"id":"a","question":"q","answerable":false},{"id":"a","question":"r","answerable":false},{"id":"b","question":"s","answerable":false}]}""", "more than once")]
     [InlineData("""{"version":"1","cases":[{"id":"a","question":"q","answerable":true},{"id":"b","question":"r","answerable":false},{"id":"c","question":"s","answerable":false},{"id":"d","question":"t","answerable":false}]}""", "expected source")]
+    [InlineData("""{"version":"2","cases":[{"id":"a","question":"q","answerable":true,"expectedSource":"d#s","reference":"r"},{"id":"b","question":"r","answerable":false},{"id":"c","question":"s","answerable":false},{"id":"d","question":"t","answerable":false}]}""", "names no fact")]
     public void A_malformed_dataset_is_refused(string json, string expectedMessage)
     {
         var path = Path.Combine(Directory.CreateTempSubdirectory("golden-").FullName, "golden.json");
@@ -218,5 +234,35 @@ public sealed class ProviderSignInTests
         var error = Assert.Throws<InvalidDataException>(() => Load(json));
 
         Assert.Contains(expectedMessage, error.Message, StringComparison.Ordinal);
+    }
+}
+
+
+public sealed class FactCheckTests
+{
+    [Theory]
+    [InlineData("1.5", "Employees accrue 1.5 days each month.", true)]
+    [InlineData("1.5", "Employees accrue 11.5 days each month.", false)]
+    [InlineData("1.5", "Employees accrue 1.55 days each month.", false)]
+    [InlineData("5", "Up to 5 unused days carry over.", true)]
+    [InlineData("5", "The limit is 5.", true)]
+    [InlineData("5", "Up to 15 unused days carry over.", false)]
+    [InlineData("5", "Employees accrue 1.5 days each month.", false)]
+    [InlineData("1,500", "The deductible is $1,500 for an individual.", true)]
+    [InlineData("1,500", "The deductible is 1500 dollars.", true)]
+    [InlineData("1,500", "The deductible is $11,500.", false)]
+    [InlineData("1,500", "The deductible is $500 for an individual and $1,000 for a family.", false)]
+    [InlineData("first day of the month", "Coverage starts on the First Day  of the\nmonth following the hire date.", true)]
+    [InlineData("3 days", "Up to 13 days per week.", false)]
+    [InlineData("10 business days", "Ten business days of notice.", false)] // strict on purpose: a number spelled out is not matched
+    public void A_fact_is_matched_as_a_whole_value_whatever_the_case_spacing_or_digit_grouping(string fact, string answer, bool stated)
+    {
+        Assert.Equal(stated, FactCheck.Missing([fact], answer).Count == 0);
+    }
+
+    [Fact]
+    public void Every_missing_fact_is_named()
+    {
+        Assert.Equal(["March 31"], FactCheck.Missing(["5", "March 31"], "Up to 5 days carry over."));
     }
 }
