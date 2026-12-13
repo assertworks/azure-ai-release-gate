@@ -47,3 +47,21 @@ public static class LiveClients
             : value;
     }
 }
+
+/// <summary>The inputs of a live gate run: the shipped provider, called as the current sign-in.</summary>
+public static class LiveRun
+{
+    public static GateRunInputs Inputs(string repoRoot, Func<string, string?> environment)
+    {
+        var provider = ProviderSettings.Load(Path.Combine(repoRoot, "gate", "provider.json"));
+        var (answer, judge) = LiveClients.Create(provider, environment);
+
+        return new GateRunInputs(
+            RepoRoot: repoRoot,
+            Mode: "live",
+            Commit: environment("GATE_COMMIT") ?? environment("GITHUB_SHA") ?? "uncommitted",
+            Model: new ModelInfo(provider.Provider, provider.AnswerModel, provider.JudgeModel),
+            AnswerClient: answer,
+            Scorer: new JudgedGroundednessScorer(judge));
+    }
+}

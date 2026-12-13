@@ -19,6 +19,18 @@ jobs:
           global-json-file: global.json
       - run: dotnet test AiReleaseGate.slnx --configuration Release
 
+  secret-scan:
+    name: secret scan
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Scan the full history for credentials
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
   release-gate:
     name: release gate
     needs: test

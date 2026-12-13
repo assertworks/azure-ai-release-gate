@@ -17,18 +17,4 @@ string? Option(string name)
 var repoRoot = Option("--repo-root") ?? RepoRoot.Find(Directory.GetCurrentDirectory());
 var output = Option("--out") ?? Path.Combine(repoRoot, "artifacts", "gate");
 
-GateRunInputs LiveInputs()
-{
-    var provider = ProviderSettings.Load(Path.Combine(repoRoot, "gate", "provider.json"));
-    var (answer, judge) = LiveClients.Create(provider, Environment.GetEnvironmentVariable);
-
-    return new GateRunInputs(
-        RepoRoot: repoRoot,
-        Mode: "live",
-        Commit: Environment.GetEnvironmentVariable("GATE_COMMIT") ?? Environment.GetEnvironmentVariable("GITHUB_SHA") ?? "uncommitted",
-        Model: new ModelInfo(provider.Provider, provider.AnswerModel, provider.JudgeModel),
-        AnswerClient: answer,
-        Scorer: new JudgedGroundednessScorer(judge));
-}
-
-return await GateCli.RunAsync(LiveInputs, output, Console.Out);
+return await GateCli.RunAsync(() => LiveRun.Inputs(repoRoot, Environment.GetEnvironmentVariable), output, Console.Out);

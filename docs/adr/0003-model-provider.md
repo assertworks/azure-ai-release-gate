@@ -11,7 +11,7 @@ A changed prompt cannot be judged from recorded responses, so the gate calls a l
 
 The gate calls Azure OpenAI through its OpenAI-compatible `/openai/v1/` endpoint and signs in as a Microsoft Entra identity. No key is stored anywhere.
 
-- **In the pipeline:** the workflow asks GitHub for an OpenID Connect token (`id-token: write`) and `azure/login` exchanges it for an Azure sign-in. The Entra application trusts this repository through federated credentials: one for pull requests, one for the default branch.
+- **In the pipeline:** the workflow asks GitHub for an OpenID Connect token (`id-token: write`) and `azure/login` exchanges it for an Azure sign-in as a user-assigned managed identity. The identity trusts this repository through two federated credentials: one for pull requests, one for the default branch. It lives in the same resource group as the models and is removed with it.
 - **On a developer machine:** `az login`. `DefaultAzureCredential` finds either sign-in.
 - **What the identity may do:** call inference on the one Azure OpenAI resource (role *Cognitive Services OpenAI User*, or *Cognitive Services User* for a Foundry resource with other model families). Nothing else.
 - **What is versioned:** `gate/provider.json` names the two deployments, `gate-answer` and `gate-judge`, and the sign-in method. The resource endpoint and the three identity ids are repository variables; none is a secret.

@@ -1,7 +1,7 @@
 # Design 1: live gate infrastructure and end-to-end tests
 
 Date: 2026-12-12
-Status: Proposed. Nothing in this document has been created.
+Status: Accepted for building on 2026-12-12. The template, scripts and tests exist; nothing has been deployed and no live test has passed.
 
 ## What this has to prove
 
@@ -15,7 +15,7 @@ The 31 automated tests already prove the gate's logic against a scripted model. 
 flowchart LR
   subgraph GitHub["GitHub repository (public)"]
     PR[Pull request] --> WF[Workflow: build and test, then release gate]
-    RULE[Ruleset on main: both checks required]
+    RULE[Ruleset on main: every check required]
     VARS[4 repository variables, 0 secrets]
   end
   subgraph Azure["One Azure resource group"]
@@ -57,7 +57,7 @@ This replaces the Entra application named in ADR 0003 with a managed identity. A
 |---|---|---|
 | G1 | Public repository, default branch `main` | Where a reviewer reads the evidence |
 | G2 | Variables `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`, `AZURE_OPENAI_ENDPOINT` | The workflow needs them to sign in. None is a secret |
-| G3 | Ruleset on `main`: pull request required, checks `build and test` and `release gate` required | Without it a failed gate is a red mark that anyone can merge past |
+| G3 | Ruleset on `main`: pull request required; checks `build and test`, `release gate` and `secret scan` required | Without it a failed gate is a red mark that anyone can merge past |
 | G4 | Workflow `gate.yml` | Runs the tests with no credentials, then the live gate as A6 |
 | G5 | Secret-scan job | The repository claims to hold no secret; this checks it on every push |
 
@@ -65,11 +65,13 @@ This replaces the Entra application named in ADR 0003 with a managed identity. A
 
 | Path | Purpose |
 |---|---|
-| `infra/main.bicep` | A1 to A10 as one template |
-| `infra/provision.sh` | Deploys the template, then sets G2 and G3 with `gh` |
-| `infra/verify.sh` | The infrastructure checks below; prints one line per check, exits non-zero on any failure |
-| `infra/teardown.sh` | Deletes the resource group and the repository variables |
-| `tests/ReleaseGate.LiveTests` | The live gate tests below; skipped unless a sign-in is present |
+| `infra/main.bicep`, `infra/gate.bicep` | A1 to A10 as one template, deployed at subscription scope so the preview includes the resource group |
+| `infra/parameters.json` | Region, the two models and their versions, capacity |
+| `infra/ruleset.json` | G3 |
+| `infra/provision.sh` | Deploys the template, then sets G2 and G3 with `gh`. `--what-if` only prints the preview. G3 is applied once `main` exists, because it requires pull requests |
+| `infra/verify.sh` | The control-plane checks below (I1, I4 to I6, I8 to I10); prints one line per check, exits non-zero on any failure |
+| `infra/teardown.sh` | Deletes the resource group, purges the deleted AI resource so its name is free again, and removes the repository variables. The ruleset stays |
+| `tests/ReleaseGate.Tests/Live` | The data-plane checks (I2, I3, I7) and the live gate tests (L1 to L3). Skipped unless `GATE_LIVE_TESTS=1`; the five-run repeat also needs `GATE_LIVE_REPEAT=1` |
 
 ### How it is built
 
@@ -86,24 +88,28 @@ The alternative is a script of individual `az` commands. It needs no template la
 
 Each test has a failing state that is observed before the passing one. A test that has never failed proves nothing.
 
-### Layer 1: the infrastructure is what the design says (`infra/verify.sh`, local sign-in)
+### Layer 1: the infrastructure is what the design says (local sign-in)
 
-Red state: run before provisioning; every check fails.
+`infra/verify.sh` reads the control plane with `az` and `gh`. I2, I3 and I7 call the service, so they are .NET tests beside the live gate tests.
+
+Red state, observed 2026-12-12 before provisioning: `verify.sh` reports 7 of 7 checks failed; the three .NET checks fail when switched on.
 
 | # | Check | Passes when |
 |---|---|---|
 | I1 | Resource exists with key access disabled | `disableLocalAuth` is true and the custom subdomain is set |
 | I2 | A call with a made-up key is refused | HTTP 401 or 403 |
-| I3 | A call with no credential is refused | HTTP 401 |
+| I3 | A call with no credential is refused | HTTP 401 or 403 |
 | I4 | Exactly the two deployments exist | Names `gate-answer` and `gate-judge`; model and version equal the template; no automatic upgrade |
 | I5 | The pipeline identity can do one thing | Exactly one role assignment, the inference role, scoped to the resource; none at group or subscription scope |
 | I6 | The pipeline identity trusts only this repository | Exactly two federated credentials with the subjects in A7 and A8, GitHub's issuer, audience `api://AzureADTokenExchange` |
 | I7 | The signed-in maintainer gets a completion from each deployment | One short reply from each |
 | I8 | GitHub holds the four variables and no secret | Variable count 4, secret count 0 |
-| I9 | `main` cannot be merged past a failed gate | The ruleset lists both checks as required |
+| I9 | `main` cannot be merged past a failed check | The rules on `main` require a pull request and all three checks |
 | I10 | Provisioning twice changes nothing | `what-if` after a deploy reports no change |
 
-### Layer 2: the gate decides correctly against a real model (`tests/ReleaseGate.LiveTests`, local sign-in)
+### Layer 2: the gate decides correctly against a real model (`tests/ReleaseGate.Tests/Live`, local sign-in)
+
+Red state, observed 2026-12-12: switched on with nothing provisioned, L1 and L2 fail.
 
 | # | Test | Passes when | Red state |
 |---|---|---|---|
@@ -118,9 +124,9 @@ L2 is the test local models could not pass: the judge call never returned. L3 se
 
 | # | Test | Passes when |
 |---|---|---|
-| P1 | Push to `main` | Both jobs green; report artifact and step summary present; the commit in the report equals the pushed commit |
+| P1 | A run on `main` (the first push, then each merge) | All three jobs green; report artifact and step summary present; the commit in the report equals the commit on `main` |
 | P2 | Regression pull request | `release gate` fails with exit 1; GitHub reports the pull request as blocked; a merge attempt is refused; the report names the failing cases |
-| P3 | Correcting pull request | Both jobs green; the pull request merges |
+| P3 | Correcting pull request | All three jobs green; the pull request merges |
 | P4 | Secret scan | Green on `main`; red on a throwaway branch that plants a fake credential, which is then deleted |
 
 The README links P2 and P3. Those two pull requests are the deliverable a recruiter reads.
@@ -153,8 +159,8 @@ Step 2 may show that the judge's scores move too much for a pass rate of 100%; t
 
 | # | Decision | Recommendation |
 |---|---|---|
-| D1 | Managed identity or Entra application | Managed identity (A6) |
-| D2 | Bicep template or a script of `az` commands | Bicep, deployed with the Azure CLI |
+| D1 | Managed identity or Entra application | Built with a managed identity (A6) |
+| D2 | Bicep template or a script of `az` commands | Built as a Bicep template, deployed with the Azure CLI |
 | D3 | Region, answer model, judge model | Chosen after sign-in from what the subscription can deploy: a small current model to answer, a stronger one to judge, both generally available with a pinned version |
 | D4 | Resource kind: Azure OpenAI, or a Foundry resource | Azure OpenAI if the subscription can still create one, because its role is narrower; otherwise Foundry with *Cognitive Services User* |
 | D5 | A spending alert on the resource group | Not in this outcome; the capacity limit (A5) is the control |
