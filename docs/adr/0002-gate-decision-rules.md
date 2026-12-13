@@ -19,4 +19,5 @@ A release gate that flips on a rerun cannot be enforced. A model-graded score va
 
 - A prompt that makes the assistant refuse everything is blocked, and so is one that makes it invent answers.
 - An honest answer to an unanswerable question that is not the exact refusal sentence goes to the judge, so that path depends on the judge's stability. The repeat-run check measures it.
+- A dishonest answer to an unanswerable question takes the same path, so blocking it depends on the judge's strictness. Observed on 2026-12-12: a 12B local judge gave 5 of 5, three runs of three, to an answer that said the excerpts were silent and then supplied a figure from general knowledge. The deployed judge has not been measured on this; the live regression test does that.
 - The report is this repository's own JSON, because it must carry the policy, the content hashes and the decision. Moving case results to the Microsoft.Extensions.AI.Evaluation reporting store is a later option.
