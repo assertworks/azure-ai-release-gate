@@ -87,6 +87,40 @@ public sealed class RetrievalCheckTests
     }
 
     [Fact]
+    public void A_retriever_that_returns_fewer_passages_than_it_is_asked_for_is_blocked()
+    {
+        // The expected passage of four cases ranks second. A retriever that hands back one passage
+        // loses them, whatever a full ranking would say.
+        var report = RetrievalCheck.Execute(Inputs(new RetrieverBehavior(ReturnAllRequested: false)));
+
+        Assert.Equal(GateOutcome.Block, report.Decision);
+        Assert.Equal(10, report.Summary.Hits);
+        Assert.Equal(
+            ["home-security", "reachable-hours", "economy-flights", "yearly-checkup"],
+            report.Cases.Where(c => !c.WithinK).Select(c => c.Id));
+        Assert.All(report.Cases, c => Assert.Single(c.Retrieved));
+    }
+
+    [Fact]
+    public async Task What_the_check_counts_as_retrieved_is_what_the_assistant_sends_the_model()
+    {
+        var dataset = Fixture.Dataset;
+        var corpus = Corpus.LoadFromDirectory(Path.Combine(Fixture.Root, "data", "corpus"));
+        var assistant = new Assistant(new ScriptedModel(dataset), new LexicalRetriever(corpus), Fixture.Baseline);
+        var report = RetrievalCheck.Execute(Inputs());
+
+        foreach (var checkedCase in report.Cases)
+        {
+            var answer = await assistant.AskAsync(checkedCase.Question);
+
+            Assert.Equal(checkedCase.Retrieved, answer.Passages.Select(p => p.Id));
+            var sent = answer.Messages[^1].Text;
+            Assert.All(checkedCase.Retrieved, id => Assert.Contains($"[{id}]", sent, StringComparison.Ordinal));
+            Assert.Equal(checkedCase.Retrieved.Count, sent.Split("\n").Count(line => line.StartsWith('[')));
+        }
+    }
+
+    [Fact]
     public void The_mean_reciprocal_rank_is_one_when_every_expected_passage_ranks_first_and_falls_as_they_sink()
     {
         var first = RetrievalCheck.Execute(Inputs(dataset: OriginalEightOnly()));

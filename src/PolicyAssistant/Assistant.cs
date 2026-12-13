@@ -40,12 +40,19 @@ public sealed record AssistantAnswer(
 /// </summary>
 public sealed class Assistant(IChatClient chat, LexicalRetriever retriever, SystemPrompt prompt, int topK = Assistant.DefaultTopK)
 {
-    /// <summary>How many passages the assistant is given. The retrieval check measures against the same number.</summary>
+    /// <summary>How many passages the assistant is given.</summary>
     public const int DefaultTopK = 3;
+
+    /// <summary>
+    /// The assistant's retrieval step. The retrieval check calls this same method, so what it counts
+    /// as retrieved is what the model is sent.
+    /// </summary>
+    public static IReadOnlyList<Passage> PassagesFor(LexicalRetriever retriever, string question, int topK = DefaultTopK) =>
+        retriever.Retrieve(question, topK);
 
     public async Task<AssistantAnswer> AskAsync(string question, CancellationToken cancellationToken = default)
     {
-        var passages = retriever.Retrieve(question, topK);
+        var passages = PassagesFor(retriever, question, topK);
         List<ChatMessage> messages =
         [
             new(ChatRole.System, prompt.Text),

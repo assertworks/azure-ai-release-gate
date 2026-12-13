@@ -27,7 +27,17 @@ The test suite switches off one ranking step of the retriever at a time and runs
 
 - A retrieval metric is only as sensitive as its questions. On questions that repeat the passage, four of five defects left every expected passage ranked first.
 - With six harder questions the check blocks all five, calls no model and needs no credential.
-- The model gate still releases the shipped prompt and blocks the regressed one on the larger dataset. The judge scored the four blocked answers 3, 4, 5 and 5; the golden labels blocked them.
+- The model gate still releases the shipped prompt and blocks the regressed one on the larger dataset. The judge scored the four blocked answers 3, 4, 5 and 5. The pass score is 4, so the judge would have passed three of them; the golden labels decide these cases, and the report says the judge disagreed on 3 of 4.
+
+## After an independent review
+
+A review of commit `92c6f28f` found that the check read the assistant's number of passages but not the assistant's retrieval call, so two one-line changes that left the model with one passage still passed 14 of 14. The check now decides from the assistant's own retrieval step. Each change below was made in a scratch copy of the repaired code; none is committed and no report is kept.
+
+| One-line change | Before the repair | After the repair |
+|---|---|---|
+| The assistant's retrieval step asks for one passage | Command passed 14 of 14 (reviewer's run) | Command blocked, 10 of 14, exit 1 |
+| The retriever returns fewer passages than asked | Command passed 14 of 14 (reviewer's run) | Command blocked, 10 of 14, exit 1 |
+| The assistant stops using the shared retrieval step and asks for one passage | Not tried | Command still passed 14 of 14; the test comparing the check's passages with the assistant's failed |
 
 ## What it does not show
 

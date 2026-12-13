@@ -107,7 +107,7 @@ public sealed class LiveGateTests(ITestOutputHelper output)
 
         Assert.Equal(GateCli.Released, exitCode);
         Assert.Equal("live", report!.Value.GetProperty("mode").GetString());
-        Assert.Equal(12, report.Value.GetProperty("summary").GetProperty("passed").GetInt32());
+        Assert.Equal(Fixture.Dataset.Cases.Count, report.Value.GetProperty("summary").GetProperty("passed").GetInt32());
     }
 
     [LiveFact] // L2

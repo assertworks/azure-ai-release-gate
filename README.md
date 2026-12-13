@@ -43,7 +43,7 @@ The gate signs in to Azure OpenAI as your identity; no key is stored. It expects
 
 | Claim | State |
 |---|---|
-| Gate logic, evidence report and exit codes | Verified by 73 automated tests |
+| Gate logic, evidence report and exit codes | Verified by 75 automated tests |
 | Retrieval check | The shipped retriever is released (14 of 14 expected passages in the top 3, exit 0) and a one-line retriever change is blocked (11 of 14, exit 1). Two runs on one commit gave identical reports apart from the timestamp. [Evidence](docs/evidence/2026-12-13-retrieval/README.md) |
 | Retrieval check's sensitivity | 5 of 5 seeded retriever defects blocked, measured by a test that writes the table. It was 1 of 5 before six harder questions were added, and those six were chosen to expose these defects ([decision record 0005](docs/adr/0005-retrieval-check.md)) |
 | Retrieval check in the pipeline | Not yet added to the workflow |

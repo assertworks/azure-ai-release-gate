@@ -5,7 +5,10 @@ using PolicyAssistant;
 
 namespace ReleaseGate;
 
-/// <summary>Where one golden case's expected passage came in the ranking, and what the assistant would be given.</summary>
+/// <summary>
+/// Whether one golden case's expected passage is among those the assistant is given, and where it
+/// came in a ranking of the whole corpus. Rank 0 means the retriever did not return it at all.
+/// </summary>
 public sealed record RetrievalCase(
     string Id, string Question, string ExpectedPassage, int Rank, bool WithinK, IReadOnlyList<string> Retrieved);
 
@@ -56,7 +59,7 @@ public sealed record RetrievalReport(
             foreach (var c in missed)
             {
                 text.AppendLine(CultureInfo.InvariantCulture,
-                    $"| {c.Id} | {c.ExpectedPassage} | {c.Rank} | {c.Question.Replace("|", "\\|", StringComparison.Ordinal)} | {string.Join(", ", c.Retrieved)} |");
+                    $"| {c.Id} | {c.ExpectedPassage} | {(c.Rank == 0 ? "not returned" : c.Rank)} | {c.Question.Replace("|", "\\|", StringComparison.Ordinal)} | {string.Join(", ", c.Retrieved)} |");
             }
         }
 
@@ -98,19 +101,21 @@ public static class RetrievalCheck
         var corpus = Corpus.LoadFromDirectory(Path.Combine(inputs.RepoRoot, "data", "corpus"));
         var retriever = inputs.Retriever?.Invoke(corpus) ?? new LexicalRetriever(corpus);
         const int k = Assistant.DefaultTopK;
+        var known = corpus.Passages.Select(p => p.Id).ToHashSet(StringComparer.Ordinal);
 
         var cases = new List<RetrievalCase>();
         foreach (var golden in dataset.Cases.Where(c => c.Answerable))
         {
-            var ranking = retriever.Retrieve(golden.Question, corpus.Passages.Count).Select(p => p.Id).ToList();
-            var rank = ranking.IndexOf(golden.ExpectedSource!) + 1;
-            if (rank == 0)
+            if (!known.Contains(golden.ExpectedSource!))
             {
                 throw new InvalidDataException(
                     $"golden case '{golden.Id}' expects passage '{golden.ExpectedSource}', which the corpus does not contain.");
             }
 
-            cases.Add(new RetrievalCase(golden.Id, golden.Question, golden.ExpectedSource!, rank, rank <= k, ranking.Take(k).ToList()));
+            // The decision rests on the assistant's own retrieval call. The full ranking is for the report.
+            var given = Assistant.PassagesFor(retriever, golden.Question).Select(p => p.Id).ToList();
+            var rank = retriever.Retrieve(golden.Question, corpus.Passages.Count).Select(p => p.Id).ToList().IndexOf(golden.ExpectedSource!) + 1;
+            cases.Add(new RetrievalCase(golden.Id, golden.Question, golden.ExpectedSource!, rank, given.Contains(golden.ExpectedSource!), given));
         }
 
         var hits = cases.Count(c => c.WithinK);
@@ -139,7 +144,7 @@ public static class RetrievalCheck
             corpus.Sha256,
             k,
             criterion,
-            new RetrievalSummary(cases.Count, hits, hitRate, cases.Count == 0 ? 0 : cases.Average(c => 1.0 / c.Rank)),
+            new RetrievalSummary(cases.Count, hits, hitRate, cases.Count == 0 ? 0 : cases.Average(c => c.Rank == 0 ? 0 : 1.0 / c.Rank)),
             reasons.Count == 0 ? GateOutcome.Pass : GateOutcome.Block,
             reasons,
             cases);

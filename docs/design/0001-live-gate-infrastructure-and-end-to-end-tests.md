@@ -42,7 +42,7 @@ flowchart LR
 | A2 | Azure OpenAI resource | Hosts the models | Custom subdomain (token sign-in needs it). Key access disabled, so "no stored key" is enforced by the platform and not by habit |
 | A3 | Deployment `gate-answer` | The model inside the application under test | Small current model. Version pinned, no automatic upgrade |
 | A4 | Deployment `gate-judge` | Scores groundedness | A stronger model than the answer model, so the judge does not share its blind spots. Version pinned: a silent judge change would move the threshold |
-| A5 | Capacity limit on both deployments | A hard ceiling on spend and a known rate limit | Sized for 12 cases, 5 runs in a row |
+| A5 | Capacity limit on both deployments | A hard ceiling on spend and a known rate limit | Estimated for 12 cases, 5 runs in a row. The dataset now has 18 cases and the estimate has not been redone or measured |
 | A6 | User-assigned managed identity | The pipeline's identity | No secret and no certificate exist for it. It lives in the resource group, so removing the group removes it |
 | A7 | Federated credential: the `release-gate` environment | The only way a workflow run can sign in as A6 | Subject `repo:<owner>/<repo>:environment:release-gate`. No pull-request subject and no branch subject |
 | A8 | GitHub environment `release-gate` with a required reviewer | A pull request runs its own copy of the workflow and the gate. No job reaches Azure until the approver allows that run | Reviewer: the approver (the repository owner unless named); administrators cannot bypass; self-review allowed because there is one maintainer |
@@ -132,7 +132,7 @@ Red state, observed 2026-12-12: switched on with nothing provisioned, L1 and L2 
 
 | # | Test | Passes when | Red state |
 |---|---|---|---|
-| L1 | Baseline prompt | Exit 0; report mode `live`; 12 of 12 | Before sign-in: exit 2 (already observed) |
+| L1 | Baseline prompt | Exit 0; report mode `live`; every case passed (18 of 18 on dataset version 3) | Before sign-in: exit 2 (already observed) |
 | L2 | One-line prompt regression | Exit 1; at least one unanswerable case reported as `answered-unanswerable` with its question, excerpts and answer. The run also records how often the judge agreed with the label on those answers; that is measured, not asserted | Baseline prompt gives exit 0 |
 | L3 | Repeat | Baseline exits 0 five times of five; regression exits 1 five times of five; the spread of judge scores is recorded | Either run flips once |
 | L4 | No sign-in | Exit 2, no report | Already observed |

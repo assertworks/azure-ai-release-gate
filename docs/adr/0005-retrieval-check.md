@@ -14,12 +14,12 @@ A retrieval metric can also be decoration. Measured on 2026-12-13: on the eight 
 
 ## Decision
 
-1. **A second command, `ReleaseGate retrieval`, checks retrieval and calls no model.** For each answerable golden case it ranks the whole corpus and records where the expected passage came. It takes no chat client and reads no provider setting or credential.
-2. **The criterion is hit rate at k**, the share of cases whose expected passage is among the k passages the assistant is given. k is the assistant's own number (`Assistant.DefaultTopK`, 3), read from the code, not configured separately, so the check cannot drift from what the model actually receives.
+1. **A second command, `ReleaseGate retrieval`, checks retrieval and calls no model.** For each answerable golden case it asks for passages through the assistant's own retrieval step (`Assistant.PassagesFor`) and decides on whether the expected passage is among them. It also ranks the whole corpus, for the report only: rank 0 means the retriever did not return the passage at all. It takes no chat client and reads no provider setting or credential.
+2. **The criterion is hit rate at k**, the share of cases whose expected passage is among the k passages the assistant is given. k is the assistant's own default (`Assistant.DefaultTopK`, 3), not a separate setting. The check and the assistant share one retrieval step, so a change to that step or to how many passages the retriever returns is seen by the check. If the assistant stopped using the shared step, the command would still pass; a test that compares what the check counts as retrieved with what the assistant sends the model fails instead. Both were tried with one-line changes ([evidence](../evidence/2026-12-13-retrieval/README.md)).
 3. **The threshold is in `gate/policy.json`** as `retrieval.minHitRate`, set to 1.0 because the shipped retriever measures 14 of 14. A policy without that entry is not evaluated.
 4. **Mean reciprocal rank is reported and not gated.** It shows a passage sinking inside the top k before the hit rate moves. The shipped retriever's is 0.857: four of fourteen expected passages rank second.
 5. **The exit codes are the gate's**: 0 released, 1 blocked, 2 not evaluated. A golden case that names a passage the corpus does not hold is not evaluated.
-6. **The check's sensitivity is measured by seeding defects.** Each ranking step of the retriever can be switched off from the test project only: plural folding, heading indexing, stop-word removal, rarity weighting, strongest-first ordering. A test switches off one at a time, runs the check, requires every one to be blocked on the shipped dataset, and writes the table.
+6. **The check's sensitivity is measured by seeding defects.** Each ranking step of the retriever can be switched off from the test project only: plural folding, heading indexing, stop-word removal, rarity weighting, strongest-first ordering. A test switches off one at a time, runs the check, requires every one to be blocked on the shipped dataset, and writes the table. A sixth switch makes the retriever return one passage whatever it is asked for; it has its own test and is not in the table.
 7. **The dataset was changed to make the check sensitive, and the report says how.** Six questions phrased unlike their passages were added as dataset version 3. They were picked from twenty candidates because they separate the shipped retriever from a defect.
 
 Hit rate at k and mean reciprocal rank are the standard retrieval measures; seeding defects to measure a test's sensitivity is mutation testing. Nothing here is a new metric. The report's timestamp is ISO 8601 UTC, like the gate report's.
@@ -33,7 +33,7 @@ Hit rate at k and mean reciprocal rank are the standard retrieval measures; seed
 ## Consequences
 
 - A retrieval regression is blocked in a job that needs no secret and no approval, so it can run before the model gate and on a fork.
-- The five switches are internal and visible only to the test project. They are still code in the shipped retriever that exists for testing.
+- The six switches are internal and visible only to the test project. They are still code in the shipped retriever that exists for testing.
 - The sensitivity table covers five defects chosen in advance and questions chosen to expose them. It does not estimate retrieval quality on unseen questions, and a defect of another kind may pass.
 - A minimum hit rate of 1.0 on fourteen cases means one missed passage blocks. That is deliberate at this size and will need revisiting when the dataset grows or the retriever is replaced by one that is not deterministic.
 - The pipeline does not run this command yet. Adding the job, and making it a required check, waits on a repository.
