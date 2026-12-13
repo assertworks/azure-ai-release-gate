@@ -7,10 +7,10 @@ A defective AI change should not reach production because nobody measured it. Th
 | Path | Purpose |
 |---|---|
 | `src/PolicyAssistant` | The application under test: a small retrieval assistant over synthetic policy documents |
-| `src/ReleaseGate` | The gate: runs the golden dataset, scores groundedness, applies the policy, writes the evidence report |
+| `src/ReleaseGate` | The gate: runs the golden dataset, scores groundedness, applies the policy, writes the evidence report. Also the retrieval check, which calls no model |
 | `data/golden/golden-v3.json` | 18 golden cases; 4 have no answer in the corpus, and the other 14 name the passage that answers them and the fact a correct answer states. Six of the 14 are phrased unlike their passages, so that retrieval has something to get wrong |
 | `prompts/answer.system.md` | The prompt under test |
-| `gate/policy.json` | The release criterion |
+| `gate/policy.json` | The release criteria: one for the model gate, one for the retrieval check |
 | `.github/workflows/gate.yml` | The pipeline: build and test, infrastructure tests, secret scan, then the live gate |
 | `infra` | The live gate's environment as Terraform, created and destroyed by command, with its tests and checks |
 | `docs/design` | What is built, why, and the end-to-end tests that prove it |
@@ -25,6 +25,12 @@ dotnet test AiReleaseGate.slnx
 Needs the .NET 11 SDK and no credentials. The tests drive the gate with a scripted model: they prove the gate's decisions, its evidence and its exit codes, not how a real model behaves.
 
 ```bash
+dotnet run --project src/ReleaseGate -- retrieval
+```
+
+Runs the retrieval check: for each answerable golden case, is the passage that holds the answer among the three the assistant is given? No model, no credentials. It writes `artifacts/retrieval/retrieval-report.json` and `retrieval-report.md` and uses the exit codes below.
+
+```bash
 az login
 AZURE_OPENAI_ENDPOINT=https://<resource>.openai.azure.com/openai/v1/ dotnet run --project src/ReleaseGate -- run
 ```
@@ -37,9 +43,12 @@ The gate signs in to Azure OpenAI as your identity; no key is stored. It expects
 
 | Claim | State |
 |---|---|
-| Gate logic, evidence report and exit codes | Verified by 61 automated tests |
+| Gate logic, evidence report and exit codes | Verified by 73 automated tests |
+| Retrieval check | The shipped retriever is released (14 of 14 expected passages in the top 3, exit 0) and a one-line retriever change is blocked (11 of 14, exit 1). Two runs on one commit gave identical reports apart from the timestamp. [Evidence](docs/evidence/2026-12-13-retrieval/README.md) |
+| Retrieval check's sensitivity | 5 of 5 seeded retriever defects blocked, measured by a test that writes the table. It was 1 of 5 before six harder questions were added, and those six were chosen to expose these defects ([decision record 0005](docs/adr/0005-retrieval-check.md)) |
+| Retrieval check in the pipeline | Not yet added to the workflow |
 | Infrastructure (Terraform) | 13 of 13 design tests pass against mocked providers. Never planned or applied against a subscription; the live checks fail as expected with nothing provisioned |
-| Live evaluation against a model | Run end to end on local open-weight models: the baseline prompt was released (12 of 12, exit 0) and the one-line regression was blocked (8 of 12, exit 1). The judge scored the blocked answers at or above the pass score, so the golden labels are what blocked them. Repeated on the current gate on 2026-12-13 with the same decisions; the fact check failed none of 24 real answers ([reports](docs/evidence/2026-12-13-local-models), [earlier run](docs/evidence/2026-12-12-local-models)). Not yet run on Azure OpenAI, and never in the pipeline |
+| Live evaluation against a model | Run end to end on local open-weight models: the baseline prompt was released (12 of 12, exit 0) and the one-line regression was blocked (8 of 12, exit 1). The judge scored the blocked answers at or above the pass score, so the golden labels are what blocked them. Repeated on the current gate on 2026-12-13 with the same decisions; the fact check failed none of 24 real answers ([reports](docs/evidence/2026-12-13-local-models), [earlier run](docs/evidence/2026-12-12-local-models)). Repeated once more on the 18-case dataset: released 18 of 18, blocked 14 of 18 ([reports](docs/evidence/2026-12-13-retrieval/README.md)). Not yet run on Azure OpenAI, and never in the pipeline |
 | Pipeline blocks a regressed prompt and releases the fix | Not yet run |
 | Same commit, same decision, five runs out of five | Not yet measured |
 

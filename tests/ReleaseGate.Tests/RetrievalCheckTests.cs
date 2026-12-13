@@ -133,6 +133,34 @@ public sealed class RetrievalCheckTests
     }
 
     [Fact]
+    public void The_check_runs_with_no_provider_settings_at_all()
+    {
+        var root = Fixture.CopyOfInputs();
+        File.Delete(Path.Combine(root, "gate", "provider.json"));
+        Directory.Delete(Path.Combine(root, "prompts"), recursive: true);
+
+        var exit = RetrievalCheck.Run(() => Inputs(root: root), Path.Combine(root, "out"), new StringWriter());
+
+        Assert.Equal(GateCli.Released, exit);
+    }
+
+    [Fact]
+    public void A_golden_case_that_names_a_passage_the_corpus_does_not_have_is_not_evaluated()
+    {
+        var root = Fixture.CopyOfInputs();
+        var datasetPath = GoldenDataset.PathIn(root);
+        File.WriteAllText(datasetPath, File.ReadAllText(datasetPath).Replace("pto-policy#accrual", "pto-policy#no-such-section", StringComparison.Ordinal));
+        var output = Path.Combine(root, "out");
+        var log = new StringWriter();
+
+        var exit = RetrievalCheck.Run(() => Inputs(root: root), output, log);
+
+        Assert.Equal(GateCli.NotEvaluated, exit);
+        Assert.Contains("pto-policy#no-such-section", log.ToString(), StringComparison.Ordinal);
+        Assert.False(File.Exists(Path.Combine(output, RetrievalReport.JsonFileName)));
+    }
+
+    [Fact]
     public void Two_runs_on_one_commit_differ_only_in_the_timestamp()
     {
         var first = RetrievalCheck.Execute(Inputs(minute: 0));
