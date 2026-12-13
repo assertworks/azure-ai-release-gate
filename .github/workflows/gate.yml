@@ -58,6 +58,8 @@ jobs:
     name: release gate
     needs: test
     runs-on: ubuntu-latest
+    # Waits for the approver. Azure trusts this environment and nothing else in the repository.
+    environment: release-gate
     permissions:
       contents: read
       id-token: write

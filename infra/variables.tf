@@ -46,6 +46,12 @@ variable "capacity" {
   }
 }
 
+variable "approver" {
+  description = "GitHub user whose approval every gate run needs before it can reach Azure. Empty means the repository owner."
+  type        = string
+  default     = ""
+}
+
 variable "maintainer_object_id" {
   description = "Entra object id of the person who runs the gate locally. Empty grants no one."
   type        = string

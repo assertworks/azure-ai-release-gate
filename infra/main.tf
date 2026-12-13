@@ -82,22 +82,33 @@ resource "azurerm_user_assigned_identity" "pipeline" {
   tags                = { repository = var.repository }
 }
 
-resource "azurerm_federated_identity_credential" "pull_request" {
-  name                      = "github-pull-request"
+# The only way to sign in as the pipeline: a job in this repository's release-gate environment.
+# A job that names an environment gets this subject and no other, so a pull request cannot
+# obtain the sign-in from a job that skips the environment.
+# https://docs.github.com/en/actions/reference/security/oidc
+resource "azurerm_federated_identity_credential" "gate_environment" {
+  name                      = "github-release-gate-environment"
   user_assigned_identity_id = azurerm_user_assigned_identity.pipeline.id
   issuer                    = "https://token.actions.githubusercontent.com"
-  subject                   = "repo:${var.repository}:pull_request"
+  subject                   = "repo:${var.repository}:environment:${github_repository_environment.gate.environment}"
   audience                  = ["api://AzureADTokenExchange"]
 }
 
-resource "azurerm_federated_identity_credential" "main" {
-  name                      = "github-main"
-  user_assigned_identity_id = azurerm_user_assigned_identity.pipeline.id
-  issuer                    = "https://token.actions.githubusercontent.com"
-  subject                   = "repo:${var.repository}:ref:refs/heads/main"
-  audience                  = ["api://AzureADTokenExchange"]
+data "github_user" "approver" {
+  username = var.approver == "" ? split("/", var.repository)[0] : var.approver
+}
 
-  depends_on = [azurerm_federated_identity_credential.pull_request] # written one at a time per identity
+# A job in this environment waits until the approver allows it. A pull request runs its own
+# copy of the workflow and the gate, so this is what stands between its code and the models.
+resource "github_repository_environment" "gate" {
+  repository          = local.repository_name
+  environment         = "release-gate"
+  can_admins_bypass   = false
+  prevent_self_review = false # one maintainer: the approver is also the usual author
+
+  reviewers {
+    users = [tonumber(data.github_user.approver.id)]
+  }
 }
 
 resource "azurerm_role_assignment" "pipeline" {

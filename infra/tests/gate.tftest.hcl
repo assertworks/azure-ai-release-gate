@@ -31,7 +31,13 @@ mock_provider "azurerm" {
   }
 }
 
-mock_provider "github" {}
+mock_provider "github" {
+  mock_data "github_user" {
+    defaults = {
+      id = "4242"
+    }
+  }
+}
 
 variables {
   repository   = "example-owner/example-repo"
@@ -74,22 +80,51 @@ run "both_deployments_are_pinned_and_capped" { # A3, A4, A5, I4
   }
 }
 
-run "only_this_repository_can_sign_in_as_the_pipeline" { # A6, A7, A8, I6
+run "only_the_approved_environment_of_this_repository_can_sign_in" { # A6, A7, I6
   assert {
-    condition     = azurerm_federated_identity_credential.pull_request.subject == "repo:example-owner/example-repo:pull_request"
-    error_message = "Pull requests of this repository, and no other, may sign in."
+    condition     = azurerm_federated_identity_credential.gate_environment.subject == "repo:example-owner/example-repo:environment:release-gate"
+    error_message = "Only a job in this repository's release-gate environment may sign in: no pull-request subject, no branch subject."
   }
   assert {
-    condition     = azurerm_federated_identity_credential.main.subject == "repo:example-owner/example-repo:ref:refs/heads/main"
-    error_message = "The main branch of this repository, and no other branch, may sign in."
+    condition     = azurerm_federated_identity_credential.gate_environment.issuer == "https://token.actions.githubusercontent.com" && one(azurerm_federated_identity_credential.gate_environment.audience) == "api://AzureADTokenExchange"
+    error_message = "The credential trusts GitHub's token issuer, for Azure's token exchange."
   }
   assert {
-    condition = alltrue([
-      for credential in [azurerm_federated_identity_credential.pull_request, azurerm_federated_identity_credential.main] :
-      credential.issuer == "https://token.actions.githubusercontent.com" && one(credential.audience) == "api://AzureADTokenExchange"
-      && credential.user_assigned_identity_id == azurerm_user_assigned_identity.pipeline.id
-    ])
-    error_message = "Both trust GitHub's token issuer, for Azure's token exchange, on the pipeline identity."
+    condition     = azurerm_federated_identity_credential.gate_environment.user_assigned_identity_id == azurerm_user_assigned_identity.pipeline.id
+    error_message = "The credential belongs to the pipeline identity."
+  }
+}
+
+run "no_run_reaches_azure_without_an_approval" { # A8
+  assert {
+    condition     = github_repository_environment.gate.environment == "release-gate" && github_repository_environment.gate.repository == "example-repo"
+    error_message = "The environment the credential trusts must exist on the repository."
+  }
+  assert {
+    condition     = one(github_repository_environment.gate.reviewers).users == toset([4242])
+    error_message = "The environment must require the approver's review."
+  }
+  assert {
+    condition     = github_repository_environment.gate.can_admins_bypass == false
+    error_message = "An administrator must not be able to skip the approval."
+  }
+  assert {
+    condition     = data.github_user.approver.username == "example-owner"
+    error_message = "With no approver named, the repository owner approves."
+  }
+  assert {
+    condition     = strcontains(file("${path.module}/../.github/workflows/gate.yml"), "environment: ${github_repository_environment.gate.environment}")
+    error_message = "The workflow's gate job must run in the environment the credential trusts."
+  }
+}
+
+run "a_named_approver_replaces_the_owner" { # A8
+  variables {
+    approver = "someone-else"
+  }
+  assert {
+    condition     = data.github_user.approver.username == "someone-else"
+    error_message = "A named approver is the one whose review is required."
   }
 }
 

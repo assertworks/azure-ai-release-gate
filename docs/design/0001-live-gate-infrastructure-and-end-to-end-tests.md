@@ -44,8 +44,8 @@ flowchart LR
 | A4 | Deployment `gate-judge` | Scores groundedness | A stronger model than the answer model, so the judge does not share its blind spots. Version pinned: a silent judge change would move the threshold |
 | A5 | Capacity limit on both deployments | A hard ceiling on spend and a known rate limit | Sized for 12 cases, 5 runs in a row |
 | A6 | User-assigned managed identity | The pipeline's identity | No secret and no certificate exist for it. It lives in the resource group, so removing the group removes it |
-| A7 | Federated credential: pull requests | Lets a pull-request run sign in as A6 | Subject `repo:<owner>/<repo>:pull_request` |
-| A8 | Federated credential: default branch | Lets a run on `main` sign in as A6 | Subject `repo:<owner>/<repo>:ref:refs/heads/main` |
+| A7 | Federated credential: the `release-gate` environment | The only way a workflow run can sign in as A6 | Subject `repo:<owner>/<repo>:environment:release-gate`. No pull-request subject and no branch subject |
+| A8 | GitHub environment `release-gate` with a required reviewer | A pull request runs its own copy of the workflow and the gate. No job reaches Azure until the approver allows that run | Reviewer: the approver (the repository owner unless named); administrators cannot bypass; self-review allowed because there is one maintainer |
 | A9 | Role assignment for A6 | Lets the pipeline call the models and do nothing else | *Cognitive Services OpenAI User*, scoped to A2 only |
 | A10 | Role assignment for the maintainer | Lets a developer run the gate locally with `az login` | Same role, same scope |
 
@@ -93,13 +93,13 @@ Each test has a failing state that is observed before the passing one. A test th
 
 Mocked providers stand in for Azure and GitHub, so these run anywhere and create nothing. They prove the configuration, not the cloud: Layer 1 repeats the important ones against the live environment.
 
-Red state, observed 2026-12-12: with no resources defined, 0 passed. With the configuration written, 10 of 10 pass. Three deliberate faults (key access on, the judge allowed to upgrade itself, any branch allowed to sign in) each turned one test red.
+Red state, observed 2026-12-12: with no resources defined, 0 passed. With the configuration written, 12 of 12 pass. Five deliberate faults each turned one test red: key access on, the judge allowed to upgrade itself, any pull request allowed to sign in, administrators allowed to skip the approval, and the gate job moved out of the environment. The tests check the resources they name; a credential added under a new name would not be noticed here, which is why I6 counts the live credentials.
 
 | Test | Proves |
 |---|---|
 | The model resource accepts no key | A2 |
 | Both deployments are pinned and capped | A3 to A5 |
-| Only this repository can sign in as the pipeline | A6 to A8 |
+| Only the approved environment of this repository can sign in; no run reaches Azure without an approval | A6 to A8 |
 | The pipeline can call the models and nothing else | A9 |
 | No maintainer is granted unless named; a named one gets the same narrow role | A10 |
 | The repository gets four variables and no secret; nothing that could sign in is output | G2 |
@@ -109,7 +109,7 @@ Red state, observed 2026-12-12: with no resources defined, 0 passed. With the co
 
 `infra/verify.sh` reads the control plane with `az` and `gh`. I2, I3 and I7 call the service, so they are .NET tests beside the live gate tests.
 
-Red state, observed 2026-12-12 before provisioning: `verify.sh` reports 7 of 7 checks failed; the three .NET checks fail when switched on.
+Red state, observed 2026-12-12 before provisioning: `verify.sh` reports every check failed (8 of 8 since I11 was added); the three .NET checks fail when switched on.
 
 | # | Check | Passes when |
 |---|---|---|
@@ -118,11 +118,12 @@ Red state, observed 2026-12-12 before provisioning: `verify.sh` reports 7 of 7 c
 | I3 | A call with no credential is refused | HTTP 401 or 403 |
 | I4 | Exactly the two deployments exist | Names `gate-answer` and `gate-judge`; model and version equal the template; no automatic upgrade |
 | I5 | The pipeline identity can do one thing | Exactly one role assignment, the inference role, scoped to the resource; none at group or subscription scope |
-| I6 | The pipeline identity trusts only this repository | Exactly two federated credentials with the subjects in A7 and A8, GitHub's issuer, audience `api://AzureADTokenExchange` |
+| I6 | The pipeline identity trusts only this repository's `release-gate` environment | Exactly one federated credential with the subject in A7, GitHub's issuer, audience `api://AzureADTokenExchange` |
 | I7 | The signed-in maintainer gets a completion from each deployment | One short reply from each |
 | I8 | GitHub holds the four variables and no secret | Variable count 4, secret count 0 |
 | I9 | `main` cannot be merged past a failed check | The rules on `main` require a pull request and all four checks |
 | I10 | The live environment is exactly what the configuration describes | `terraform plan -detailed-exitcode` exits 0 |
+| I11 | No run reaches Azure without the approver | The `release-gate` environment has a required reviewer and administrators cannot bypass it |
 
 ### Layer 2: the gate decides correctly against a real model (`tests/ReleaseGate.Tests/Live`, local sign-in)
 

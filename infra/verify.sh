@@ -82,14 +82,14 @@ else
   fi
 fi
 
-# I6: the identity trusts this repository's pull requests and default branch, and nothing else.
+# I6: the identity trusts this repository's release-gate environment, and nothing else.
 title="the pipeline identity trusts only $REPO"
 credentials=""
 [ -n "$identity_name" ] && credentials="$(azq identity federated-credential list -g "$GROUP" --identity-name "$identity_name")"
 if ! present "$credentials"; then
   fail I6 "$title" "no federated credentials could be read"
 else
-  expected="$(jq -cn --arg r "$REPO" '["repo:\($r):pull_request","repo:\($r):ref:refs/heads/main"]')"
+  expected="$(jq -cn --arg r "$REPO" '["repo:\($r):environment:release-gate"]')"
   if jq -e --argjson expected "$expected" '([.[].subject] | sort) == $expected
         and ([.[].issuer] | unique) == ["https://token.actions.githubusercontent.com"]
         and ([.[].audiences[]] | unique) == ["api://AzureADTokenExchange"]' <<<"$credentials" >/dev/null; then
@@ -117,6 +117,16 @@ if jq -e --argjson checks "$REQUIRED_CHECKS" 'any(.[]; .type == "pull_request")
   pass I9 "$title"
 else
   fail I9 "$title" "the rules on main could not be read or do not require $REQUIRED_CHECKS"
+fi
+
+# I11: no run reaches Azure without the approver.
+title="the release-gate environment requires an approval that administrators cannot skip"
+environment="$(gh api "repos/$REPO/environments/release-gate" 2>/dev/null)"
+if jq -e '.can_admins_bypass == false
+      and any(.protection_rules[]?; .type == "required_reviewers" and (.reviewers | length) > 0)' <<<"$environment" >/dev/null 2>&1; then
+  pass I11 "$title"
+else
+  fail I11 "$title" "the environment could not be read, has no required reviewer, or lets administrators bypass it"
 fi
 
 # I10: the live environment is exactly what the configuration describes.
