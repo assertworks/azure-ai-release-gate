@@ -65,13 +65,50 @@ public sealed record GatePolicy(string Metric, double PassScore, double MinPassR
     }
 }
 
-/// <summary>Which model endpoint the gate calls. Versioned, because the model is part of the evidence.</summary>
+/// <summary>
+/// Which model endpoint the gate calls, and how it signs in. Versioned, because the models are
+/// part of the evidence. The endpoint may come from an environment variable so the file names no
+/// infrastructure; a key never lives here, only the name of the variable that holds one.
+/// </summary>
 public sealed record ProviderSettings(
-    string Provider, string Endpoint, string AnswerModel, string JudgeModel, string CredentialVariable, int TimeoutSeconds = 100)
+    string Provider,
+    string AnswerModel,
+    string JudgeModel,
+    string Auth = ProviderSettings.ApiKeyAuth,
+    string? Endpoint = null,
+    string? EndpointVariable = null,
+    string? CredentialVariable = null,
+    string TokenScope = "https://ai.azure.com/.default",
+    int TimeoutSeconds = 100)
 {
-    public static ProviderSettings Load(string path) =>
-        JsonSerializer.Deserialize<ProviderSettings>(File.ReadAllBytes(path), Json.Options)
-        ?? throw new InvalidDataException($"{path}: the provider settings are empty.");
+    /// <summary>Sign in as a Microsoft Entra identity: no stored key.</summary>
+    public const string EntraAuth = "entra";
+
+    /// <summary>Sign in with a key read from an environment variable.</summary>
+    public const string ApiKeyAuth = "apiKey";
+
+    public static ProviderSettings Load(string path)
+    {
+        var settings = JsonSerializer.Deserialize<ProviderSettings>(File.ReadAllBytes(path), Json.Options)
+                       ?? throw new InvalidDataException($"{path}: the provider settings are empty.");
+
+        if (settings.Auth is not (EntraAuth or ApiKeyAuth))
+        {
+            throw new InvalidDataException($"{path}: auth must be '{EntraAuth}' or '{ApiKeyAuth}'.");
+        }
+
+        if (string.IsNullOrWhiteSpace(settings.Endpoint) == string.IsNullOrWhiteSpace(settings.EndpointVariable))
+        {
+            throw new InvalidDataException($"{path}: set exactly one of endpoint and endpointVariable.");
+        }
+
+        if (settings.Auth == ApiKeyAuth && string.IsNullOrWhiteSpace(settings.CredentialVariable))
+        {
+            throw new InvalidDataException($"{path}: auth '{ApiKeyAuth}' needs credentialVariable.");
+        }
+
+        return settings;
+    }
 }
 
 public sealed record RetrievedPassage(string Id, string Text);

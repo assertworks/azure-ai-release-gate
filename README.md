@@ -23,17 +23,20 @@ dotnet test AiReleaseGate.slnx
 Needs the .NET 11 SDK and no credentials. The tests drive the gate with a scripted model: they prove the gate's decisions, its evidence and its exit codes, not how a real model behaves.
 
 ```bash
-<CREDENTIAL_VARIABLE>=<key> dotnet run --project src/ReleaseGate -- run
+az login
+AZURE_OPENAI_ENDPOINT=https://<resource>.openai.azure.com/openai/v1/ dotnet run --project src/ReleaseGate -- run
 ```
 
-Runs the live gate against the endpoint in `gate/provider.json` and writes `artifacts/gate/gate-report.json` and `gate-report.md`. Exit code 0 releases, 1 blocks, 2 means the run could not be scored; anything but 0 blocks. The model provider is not settled yet: see `docs/adr/0003-model-provider.md`.
+Runs the live gate and writes `artifacts/gate/gate-report.json` and `gate-report.md`. Exit code 0 releases, 1 blocks, 2 means the run could not be scored; anything but 0 blocks.
+
+The gate signs in to Azure OpenAI as your identity; no key is stored. It expects two deployments on the resource, named `gate-answer` and `gate-judge`, and the role *Cognitive Services OpenAI User* on it. `docs/adr/0003-model-provider.md` explains the choice and how the pipeline signs in.
 
 ## Status
 
 | Claim | State |
 |---|---|
-| Gate logic, evidence report and exit codes | Verified by 23 automated tests |
-| Live evaluation against a model | The baseline prompt passed 12 of 12 on local open-weight models. The regressed prompt has not been scored live. No provider of record yet |
+| Gate logic, evidence report and exit codes | Verified by 31 automated tests |
+| Live evaluation against a model | Not yet run on Azure OpenAI. On local open-weight models the baseline prompt passed 12 of 12; the regressed prompt was not scored |
 | Pipeline blocks a regressed prompt and releases the fix | Not yet run |
 | Same commit, same decision, five runs out of five | Not yet measured |
 

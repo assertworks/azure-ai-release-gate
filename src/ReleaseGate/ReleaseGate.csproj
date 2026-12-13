@@ -5,6 +5,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <PackageReference Include="Azure.Identity" Version="1.21.0" />
     <PackageReference Include="Microsoft.Extensions.AI.Evaluation.Quality" Version="11.1.0" />
     <PackageReference Include="Microsoft.Extensions.AI.OpenAI" Version="11.1.0" />
   </ItemGroup>

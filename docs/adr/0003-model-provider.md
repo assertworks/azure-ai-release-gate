@@ -1,36 +1,35 @@
-# 3. Model provider for the gate
+# 3. Azure OpenAI with a federated identity as the gate's model provider
 
 Date: 2026-12-12
-Status: Open. The first proposal, GitHub Models, is rejected.
+Status: Accepted. Not yet exercised against a live Azure resource.
 
 ## Context
 
 A changed prompt cannot be judged from recorded responses, so the gate calls a live model in CI. The provider decides three things a reviewer cares about: whether a secret is stored, whether a fork can rerun the gate, and how much the judge's score moves between runs.
 
-## Rejected: GitHub Models
+## Decision
 
-The first proposal was GitHub Models through its OpenAI-compatible endpoint, authenticated by the workflow's built-in token. GitHub retired the service on 2026-07-30 ([changelog](https://github.blog/changelog/2026-07-30-github-models-is-now-retired/)).
+The gate calls Azure OpenAI through its OpenAI-compatible `/openai/v1/` endpoint and signs in as a Microsoft Entra identity. No key is stored anywhere.
 
-Measured on 2026-12-12: `https://models.github.ai` answers every path with HTTP 200, `Content-Type: text/plain` and the body `OK`, with or without a token. The gate treated that reply as a run it could not score: it exited 2 and wrote no report.
+- **In the pipeline:** the workflow asks GitHub for an OpenID Connect token (`id-token: write`) and `azure/login` exchanges it for an Azure sign-in. The Entra application trusts this repository through federated credentials: one for pull requests, one for the default branch.
+- **On a developer machine:** `az login`. `DefaultAzureCredential` finds either sign-in.
+- **What the identity may do:** call inference on the one Azure OpenAI resource (role *Cognitive Services OpenAI User*, or *Cognitive Services User* for a Foundry resource with other model families). Nothing else.
+- **What is versioned:** `gate/provider.json` names the two deployments, `gate-answer` and `gate-judge`, and the sign-in method. The resource endpoint and the three identity ids are repository variables; none is a secret.
 
-## What the decision has to settle
+The gate depends only on `IChatClient` and an OpenAI-compatible endpoint, so `gate/provider.json` can also point at any such endpoint with a key held in an environment variable.
 
-| Option | Secret stored | A fork can rerun | Notes |
+## Alternatives
+
+| Option | Secret stored | A fork can rerun | Why not |
 |---|---|---|---|
-| Azure OpenAI with a federated identity | No | No | Needs an Azure subscription; the workflow signs in without a stored key |
-| A hosted API with a key | Yes | No | Simplest; the key is a repository secret |
-| A local open-weight model on the runner | No | Yes | No account needed; a small judge model scores less consistently |
-
-Measured on 2026-12-12 with local open-weight models served by Ollama (answer model `gemma4:12b`):
-
-- Baseline prompt, judge `gemma4:31b`: 12 of 12 passed; the eight judged answers scored 5.
-- Regressed prompt: the answer model did invent an answer ("Typically, companies offer between 8 and 16 weeks of paid parental leave"). The judge call on that answer ran for five minutes without returning, with `gemma4:31b` and again with `gemma4:12b`. Ordinary judge calls took 17 to 40 seconds. A first attempt with the client's default 100-second timeout exited 2 after four timed-out tries; the two five-minute attempts were stopped by hand. The cause is not diagnosed.
-
-So the local option cannot yet show a scored block.
-
-The gate depends only on `IChatClient` and an OpenAI-compatible endpoint, so each option is a change to `gate/provider.json` and the workflow's sign-in step.
+| GitHub Models with the workflow token | No | Yes | Retired by GitHub on 2026-07-30 ([changelog](https://github.blog/changelog/2026-07-30-github-models-is-now-retired/)). Measured on 2026-12-12: its endpoint answers every path with HTTP 200 and the plain-text body `OK`; the gate exited 2 and wrote no report |
+| A hosted API with a key | Yes | No | A stored secret for no gain over the identity |
+| A local open-weight model on the runner | No | Yes | Measured on 2026-12-12 with Ollama (answer `gemma4:12b`): the baseline passed 12 of 12 with judge `gemma4:31b`, but the judge call on the first invented answer ran five minutes without returning, with either a 31B or a 12B judge. Cause not diagnosed |
 
 ## Consequences
 
-- `gate/provider.json` and the `release gate` job in the workflow still name GitHub Models. Run as they are, the job exits 2 and blocks.
-- The pass score and pass rate in `gate/policy.json` stay placeholders until a baseline is measured on the chosen judge model.
+- A pull request from a fork gets no identity token, so the gate exits 2 and blocks it. A maintainer reruns it from a branch in the repository.
+- A branch in the repository can change the workflow and spend inference on the resource. The identity's role limits the exposure to that.
+- Each run is billed inference on the resource. The cost per run has not been measured.
+- The pass score and pass rate in `gate/policy.json` stay placeholders until a baseline and its run-to-run spread are measured on the judge deployment.
+- The report records the deployment names. Recording the underlying model version the service reports is still to do.

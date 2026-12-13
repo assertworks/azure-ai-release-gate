@@ -113,3 +113,58 @@ public sealed class ProviderSettingsTests
         Assert.Equal(expected, ProviderSettings.Load(path).TimeoutSeconds);
     }
 }
+
+public sealed class ProviderSignInTests
+{
+    private const string Entra = """{"provider":"azure-openai","auth":"entra","endpointVariable":"AZURE_OPENAI_ENDPOINT","answerModel":"gate-answer","judgeModel":"gate-judge"}""";
+    private const string ApiKey = """{"provider":"p","endpoint":"https://example.test/v1","answerModel":"a","judgeModel":"j","credentialVariable":"KEY"}""";
+
+    private static ProviderSettings Load(string json)
+    {
+        var path = Path.Combine(Directory.CreateTempSubdirectory("provider-").FullName, "provider.json");
+        File.WriteAllText(path, json);
+        return ProviderSettings.Load(path);
+    }
+
+    [Fact]
+    public void The_shipped_provider_signs_in_with_an_identity_and_stores_no_key()
+    {
+        var shipped = ProviderSettings.Load(Path.Combine(Fixture.Root, "gate", "provider.json"));
+
+        Assert.Equal("entra", shipped.Auth);
+        Assert.Null(shipped.CredentialVariable);
+        Assert.Null(shipped.Endpoint);
+    }
+
+    [Fact]
+    public void Identity_sign_in_builds_both_clients_from_the_endpoint_variable_alone()
+    {
+        var (answer, judge) = LiveClients.Create(
+            Load(Entra), name => name == "AZURE_OPENAI_ENDPOINT" ? "https://example.openai.azure.com/openai/v1/" : null);
+
+        Assert.NotNull(answer);
+        Assert.NotNull(judge);
+    }
+
+    [Theory]
+    [InlineData(Entra, "AZURE_OPENAI_ENDPOINT")]
+    [InlineData(ApiKey, "KEY")]
+    public void A_missing_environment_variable_is_refused_by_name(string json, string variable)
+    {
+        var error = Assert.Throws<InvalidOperationException>(() => LiveClients.Create(Load(json), _ => null));
+
+        Assert.Contains(variable, error.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("""{"provider":"p","auth":"password","endpoint":"https://example.test/v1","answerModel":"a","judgeModel":"j"}""", "auth")]
+    [InlineData("""{"provider":"p","auth":"apiKey","endpoint":"https://example.test/v1","answerModel":"a","judgeModel":"j"}""", "credentialVariable")]
+    [InlineData("""{"provider":"p","auth":"entra","answerModel":"a","judgeModel":"j"}""", "endpoint")]
+    [InlineData("""{"provider":"p","auth":"entra","endpoint":"https://example.test/v1","endpointVariable":"E","answerModel":"a","judgeModel":"j"}""", "endpoint")]
+    public void Malformed_provider_settings_are_refused(string json, string expectedMessage)
+    {
+        var error = Assert.Throws<InvalidDataException>(() => Load(json));
+
+        Assert.Contains(expectedMessage, error.Message, StringComparison.Ordinal);
+    }
+}

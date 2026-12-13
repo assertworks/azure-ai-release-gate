@@ -25,15 +25,21 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      models: read
+      id-token: write
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
         with:
           global-json-file: global.json
+      - name: Sign in to Azure as the workflow identity (no stored key)
+        uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
       - name: Evaluate the golden dataset against the live model
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          AZURE_OPENAI_ENDPOINT: ${{ vars.AZURE_OPENAI_ENDPOINT }}
           GATE_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
         run: dotnet run --project src/ReleaseGate --configuration Release -- run --out artifacts/gate
       - name: Publish the decision
