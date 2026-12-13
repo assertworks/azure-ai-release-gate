@@ -65,20 +65,29 @@ The first three rows are changes to the prompt, not to retrieval. The retrieval 
 
 The retrieval check is a job in the workflow, `retrieval check`, which the model gate waits for. No pipeline has run it; there is no repository. Its two commands were run in a clean copy of commit `28b0e2d5` with an empty environment: exit 0, both report files written, 14 of 14.
 
-Two reviews of the job's test each got a secret or a sign-in past it. The first test searched the job for strings it must not contain; the second allowed three actions and one context expression but read the YAML as lines of text. The third holds the job, and everything in the workflow above `jobs:`, equal to a reviewed copy character for character. Sixteen edits to the workflow were then applied one at a time in a scratch copy, with an unedited control that passed:
+Three reviews of the test that guards this job each got a secret or a sign-in past it:
 
-| Edit | Result |
+| Version of the test | What got through with every test passing |
 |---|---|
-| A secret in an expression folded over three lines | Test fails |
-| `run: az login --identity`; `run: gh auth login` | Test fails (both) |
-| `permissions :` or `environment :` on the job, with a space before the colon | Test fails (both) |
-| A sign-in action written with extra spaces, as a flow mapping, or with a quoted key | Test fails (all three) |
-| A workflow-level `env` holding a secret, before the jobs or at the end of the file | Test fails (both) |
-| Workflow-level `id-token: write` | Test fails |
-| `continue-on-error: true` on the step or the job; `\|\| true` on the command; `if: false` on the job | Test fails (all four) |
-| A second job with the same key, quoted, at the end of the file | Test fails |
+| A list of strings the job must not contain | A secret read by index, the workflow token, a sign-in action spelt with a capital |
+| An allowlist of actions and expressions, read as lines of text | An expression folded over three lines, `permissions :` with a space before the colon, a step written as a flow mapping |
+| The job and the header held to a reviewed copy | A top-level `env` added after a Unicode line break (U+0085), which the test read as a space and three YAML parsers read as a new line |
 
-The reviewed copy does not stop anyone changing the workflow and the copy together. It makes that change deliberate and visible in review.
+The fourth version compares the whole workflow file with a reviewed copy byte for byte, allows only printable ASCII and line feeds, and requires it to be the only workflow file. Twenty-two edits were applied one at a time in a scratch build, with an unedited control that passed. All twenty-two failed the test:
+
+| Edits | Count |
+|---|---|
+| A top-level `env` or `defaults` behind U+0085 or U+2028, alone or inside a comment line | 4 |
+| A tab-led key, two duplicate job keys, CRLF line endings, a byte-order mark, a plain top-level `env` at the end | 6 |
+| In the job: a folded secret expression, `az login`, `permissions :`, a flow-mapping sign-in step, `environment :` | 5 |
+| Workflow-level `id-token: write` | 1 |
+| `continue-on-error`, `\|\| true`, `if: false` on the job | 3 |
+| A change to another job; one trailing space on one line | 2 |
+| A second workflow file reporting a check of the same name | 1 |
+
+The same hidden line added to both the workflow and the reviewed copy also fails, on the ASCII rule.
+
+The reviewed copy does not stop anyone changing the workflow and the copy together in plain text. It makes that change deliberate and visible in review. Whether GitHub would have honoured the edits that got through earlier versions was never observed; nothing has run there.
 
 ## What it does not show
 

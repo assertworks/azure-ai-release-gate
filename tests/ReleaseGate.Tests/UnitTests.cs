@@ -297,28 +297,23 @@ public sealed class WorkflowTests
     }
 
     [Fact]
-    public void The_retrieval_check_job_and_the_workflow_header_are_exactly_the_reviewed_text()
+    public void The_workflow_is_byte_for_byte_the_reviewed_copy_and_is_the_only_workflow()
     {
-        // Not a search for things the job must not contain: YAML can spell a sign-in, a secret or a
-        // permission too many ways. The job and everything above "jobs:" must equal a reviewed copy,
-        // character for character, so any change to either fails here until the copy changes with it.
-        var reviewed = File.ReadAllLines(Path.Combine(Fixture.Root, "tests", "ReleaseGate.Tests", "Workflow", "retrieval-check.reviewed.yml"));
+        // Three earlier versions of this test read the workflow as text and asserted things about
+        // one job. Each left a spelling that the text reader and a YAML parser disagree on. This one
+        // has no reader to disagree with: the whole file must equal a reviewed copy, byte for byte.
+        var directory = Path.Combine(Fixture.Root, ".github", "workflows");
+        var workflow = File.ReadAllBytes(Path.Combine(directory, "gate.yml"));
+        var reviewed = File.ReadAllBytes(Path.Combine(Fixture.Root, "tests", "ReleaseGate.Tests", "Workflow", "gate.reviewed.yml"));
 
-        // Nothing at the top level of the file but what the reviewed header holds: a key placed
-        // after the jobs would apply to this job as much as one placed before them.
-        Assert.Equal(
-            ["name: gate", "on:", "permissions:", "jobs:"],
-            Workflow.Where(line => line.Length > 0 && !char.IsWhiteSpace(line[0]) && line[0] != '#'));
-        Assert.Single(Workflow, line => line.Trim().TrimEnd(':').Trim().Trim('"', '\'') == "retrieval-check" && line.TrimEnd().EndsWith(':'));
-        var header = Workflow.Take(Array.IndexOf(Workflow, "jobs:") + 1);
-        var job = Job("retrieval-check");
-        var actual = header.Append("  retrieval-check:").Concat(job).ToList();
-        while (actual[^1].Length == 0)
-        {
-            actual.RemoveAt(actual.Count - 1);
-        }
+        Assert.True(workflow.AsSpan().SequenceEqual(reviewed), "gate.yml differs from the reviewed copy; review the change and update tests/ReleaseGate.Tests/Workflow/gate.reviewed.yml with it.");
 
-        Assert.Equal(reviewed, actual);
+        // A change made to both files must still be visible to whoever reviews it: plain ASCII and
+        // line feeds only, so nothing can hide behind a character a diff does not show.
+        Assert.All(workflow, value => Assert.True(value == (byte)'\n' || value is >= 0x20 and <= 0x7E, $"byte 0x{value:X2} is not printable ASCII or a line feed"));
+
+        // A second workflow file could report a check of the same name.
+        Assert.Equal(["gate.yml"], Directory.EnumerateFileSystemEntries(directory).Select(Path.GetFileName));
     }
 
     [Fact]
