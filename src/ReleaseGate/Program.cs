@@ -29,7 +29,11 @@ GateRunInputs LiveInputs()
         throw new InvalidOperationException($"The environment variable {provider.CredentialVariable} is not set.");
     }
 
-    var options = new OpenAIClientOptions { Endpoint = new Uri(provider.Endpoint) };
+    var options = new OpenAIClientOptions
+    {
+        Endpoint = new Uri(provider.Endpoint),
+        NetworkTimeout = TimeSpan.FromSeconds(provider.TimeoutSeconds),
+    };
     IChatClient Client(string model) =>
         new OpenAI.Chat.ChatClient(model, new ApiKeyCredential(credential), options).AsIChatClient();
 

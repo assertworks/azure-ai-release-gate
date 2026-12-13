@@ -7,13 +7,27 @@ namespace ReleaseGate;
 public sealed class EvaluationRunner(Assistant assistant, IGroundednessScorer scorer)
 {
     public async Task<IReadOnlyList<CaseResult>> RunAsync(
-        GoldenDataset dataset, GatePolicy policy, CancellationToken cancellationToken = default)
+        GoldenDataset dataset,
+        GatePolicy policy,
+        Action<CaseResult>? onCase = null,
+        CancellationToken cancellationToken = default)
     {
         var results = new List<CaseResult>(dataset.Cases.Count);
         foreach (var golden in dataset.Cases)
         {
-            var answer = await assistant.AskAsync(golden.Question, cancellationToken);
-            results.Add(await ClassifyAsync(golden, answer, policy, cancellationToken));
+            CaseResult result;
+            try
+            {
+                var answer = await assistant.AskAsync(golden.Question, cancellationToken);
+                result = await ClassifyAsync(golden, answer, policy, cancellationToken);
+            }
+            catch (Exception error) when (error is not OperationCanceledException)
+            {
+                throw new CaseEvaluationException(golden.Id, error);
+            }
+
+            results.Add(result);
+            onCase?.Invoke(result);
         }
 
         return results;
@@ -44,6 +58,17 @@ public sealed class EvaluationRunner(Assistant assistant, IGroundednessScorer sc
         var grounded = score.Value >= policy.PassScore;
         return Result(score.Value, score.ScoredBy, score.Reason, grounded ? "grounded" : "ungrounded", grounded);
     }
+}
+
+/// <summary>A case that could not be answered or scored. The whole run is then not evaluated.</summary>
+public sealed class CaseEvaluationException(string caseId, Exception inner)
+    : Exception($"case '{caseId}' could not be evaluated: {Cause(inner).GetType().Name}: {Cause(inner).Message}", inner)
+{
+    public string CaseId { get; } = caseId;
+
+    // A client that retries reports one failure per attempt; the first says what went wrong.
+    private static Exception Cause(Exception error) =>
+        error is AggregateException { InnerExceptions.Count: > 0 } aggregate ? aggregate.InnerExceptions[0] : error;
 }
 
 /// <summary>Applies the release criterion to a set of case results.</summary>

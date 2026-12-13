@@ -23,17 +23,17 @@ dotnet test AiReleaseGate.slnx
 Needs the .NET 11 SDK and no credentials. The tests drive the gate with a scripted model: they prove the gate's decisions, its evidence and its exit codes, not how a real model behaves.
 
 ```bash
-GITHUB_TOKEN=<token with models:read> dotnet run --project src/ReleaseGate -- run
+<CREDENTIAL_VARIABLE>=<key> dotnet run --project src/ReleaseGate -- run
 ```
 
-Runs the live gate and writes `artifacts/gate/gate-report.json` and `gate-report.md`. Exit code 0 releases, 1 blocks, 2 means the run could not be scored; anything but 0 blocks.
+Runs the live gate against the endpoint in `gate/provider.json` and writes `artifacts/gate/gate-report.json` and `gate-report.md`. Exit code 0 releases, 1 blocks, 2 means the run could not be scored; anything but 0 blocks. The model provider is not settled yet: see `docs/adr/0003-model-provider.md`.
 
 ## Status
 
 | Claim | State |
 |---|---|
-| Gate logic, evidence report and exit codes | Verified by 20 automated tests |
-| Live evaluation against a model | Not yet run |
+| Gate logic, evidence report and exit codes | Verified by 23 automated tests |
+| Live evaluation against a model | The baseline prompt passed 12 of 12 on local open-weight models. The regressed prompt has not been scored live. No provider of record yet |
 | Pipeline blocks a regressed prompt and releases the fix | Not yet run |
 | Same commit, same decision, five runs out of five | Not yet measured |
 

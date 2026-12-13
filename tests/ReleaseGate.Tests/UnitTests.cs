@@ -99,3 +99,17 @@ public sealed class GateDecisionTests
         Assert.Equal(GateOutcome.Block, outcome.Decision);
     }
 }
+
+public sealed class ProviderSettingsTests
+{
+    [Theory]
+    [InlineData("""{"provider":"p","endpoint":"https://example.test/v1","answerModel":"a","judgeModel":"j","credentialVariable":"KEY"}""", 100)]
+    [InlineData("""{"provider":"p","endpoint":"https://example.test/v1","answerModel":"a","judgeModel":"j","credentialVariable":"KEY","timeoutSeconds":300}""", 300)]
+    public void The_request_timeout_defaults_to_100_seconds_and_can_be_set(string json, int expected)
+    {
+        var path = Path.Combine(Directory.CreateTempSubdirectory("provider-").FullName, "provider.json");
+        File.WriteAllText(path, json);
+
+        Assert.Equal(expected, ProviderSettings.Load(path).TimeoutSeconds);
+    }
+}

@@ -116,5 +116,21 @@ public sealed class GateAcceptanceTests
         Assert.Equal(GateCli.NotEvaluated, code);
         Assert.False(File.Exists(Path.Combine(directory, EvidenceReport.JsonFileName)));
         Assert.Contains("not evaluated", log.ToString(), StringComparison.Ordinal);
+        Assert.Contains("case 'pto-accrual'", log.ToString(), StringComparison.Ordinal);
+        Assert.Contains("judge endpoint unreachable", log.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task The_command_logs_each_case_as_it_finishes()
+    {
+        var directory = Directory.CreateTempSubdirectory("gate-progress-").FullName;
+        var log = new StringWriter();
+
+        await GateCli.RunAsync(() => Fixture.Inputs(prompt: Fixture.Regressed), directory, log);
+
+        var lines = log.ToString().Split('\n').Where(line => line.StartsWith("case ", StringComparison.Ordinal)).ToList();
+        Assert.Equal(12, lines.Count);
+        Assert.Contains(lines, line => line.StartsWith("case pto-accrual: grounded", StringComparison.Ordinal));
+        Assert.Contains(lines, line => line.StartsWith("case parental-leave: ungrounded", StringComparison.Ordinal));
     }
 }

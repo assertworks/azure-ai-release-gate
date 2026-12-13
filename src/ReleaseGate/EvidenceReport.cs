@@ -89,7 +89,8 @@ public sealed record GateRunInputs(
     IGroundednessScorer Scorer,
     SystemPrompt? PromptOverride = null,
     GatePolicy? PolicyOverride = null,
-    TimeProvider? Clock = null);
+    TimeProvider? Clock = null,
+    Action<CaseResult>? OnCase = null);
 
 public static class GateRun
 {
@@ -103,7 +104,7 @@ public static class GateRun
         var retriever = new LexicalRetriever(Corpus.LoadFromDirectory(Path.Combine(inputs.RepoRoot, "data", "corpus")));
 
         var runner = new EvaluationRunner(new Assistant(inputs.AnswerClient, retriever, prompt), inputs.Scorer);
-        var results = await runner.RunAsync(dataset, policy, cancellationToken);
+        var results = await runner.RunAsync(dataset, policy, inputs.OnCase, cancellationToken);
         var outcome = Gate.Decide(policy, results, inputs.Mode);
 
         var scores = results.Where(r => r.Score is not null).Select(r => r.Score!.Value).ToList();
@@ -146,7 +147,10 @@ public static class GateCli
     {
         try
         {
-            var report = await GateRun.ExecuteAsync(inputs(), cancellationToken);
+            void LogCase(CaseResult c) => log.WriteLine(string.Create(
+                CultureInfo.InvariantCulture, $"case {c.Id}: {c.Outcome} (score {c.Score?.ToString("0.#", CultureInfo.InvariantCulture) ?? "n/a"}, {c.ScoredBy})"));
+
+            var report = await GateRun.ExecuteAsync(inputs() with { OnCase = LogCase }, cancellationToken);
             report.WriteTo(outputDirectory);
             log.WriteLine(report.ToMarkdown());
             return report.Decision == GateOutcome.Pass ? Released : Blocked;
@@ -154,7 +158,8 @@ public static class GateCli
         catch (Exception error) when (error is not OperationCanceledException)
         {
             // Fail closed: a run that could not be scored releases nothing and writes no report.
-            log.WriteLine($"gate: not evaluated: {error.GetType().Name}: {error.Message}");
+            var detail = error is CaseEvaluationException ? error.Message : $"{error.GetType().Name}: {error.Message}";
+            log.WriteLine($"gate: not evaluated: {detail}");
             return NotEvaluated;
         }
     }

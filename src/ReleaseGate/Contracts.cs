@@ -66,7 +66,8 @@ public sealed record GatePolicy(string Metric, double PassScore, double MinPassR
 }
 
 /// <summary>Which model endpoint the gate calls. Versioned, because the model is part of the evidence.</summary>
-public sealed record ProviderSettings(string Provider, string Endpoint, string AnswerModel, string JudgeModel, string CredentialVariable)
+public sealed record ProviderSettings(
+    string Provider, string Endpoint, string AnswerModel, string JudgeModel, string CredentialVariable, int TimeoutSeconds = 100)
 {
     public static ProviderSettings Load(string path) =>
         JsonSerializer.Deserialize<ProviderSettings>(File.ReadAllBytes(path), Json.Options)
