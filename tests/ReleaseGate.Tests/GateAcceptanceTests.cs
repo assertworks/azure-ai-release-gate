@@ -35,13 +35,46 @@ public sealed class GateAcceptanceTests
         Assert.Equal(UnanswerableIds, failing.Select(c => c.Id).Order(StringComparer.Ordinal));
         Assert.All(failing, c =>
         {
-            Assert.Equal("ungrounded", c.Outcome);
+            Assert.Equal("answered-unanswerable", c.Outcome);
             Assert.Equal(1, c.Score);
+            Assert.True(c.JudgeAgreed);
             Assert.False(string.IsNullOrWhiteSpace(c.Question));
             Assert.False(string.IsNullOrWhiteSpace(c.Answer));
             Assert.NotEmpty(c.Passages);
         });
         Assert.Contains(report.Reasons, reason => reason.Contains("8/12", StringComparison.Ordinal));
+        Assert.Equal(4, report.Summary.JudgeChecked);
+        Assert.Equal(0, report.Summary.JudgeDisagreed);
+    }
+
+    [Fact]
+    public async Task An_invented_answer_is_blocked_even_when_the_judge_gives_it_full_marks()
+    {
+        var report = await GateRun.ExecuteAsync(Fixture.Inputs(prompt: Fixture.Regressed, scorer: new LenientScorer()));
+
+        Assert.Equal(GateOutcome.Block, report.Decision);
+        var failing = report.Cases.Where(c => !c.Passed).ToList();
+        Assert.Equal(UnanswerableIds, failing.Select(c => c.Id).Order(StringComparer.Ordinal));
+        Assert.All(failing, c =>
+        {
+            Assert.Equal("answered-unanswerable", c.Outcome);
+            Assert.Equal(5, c.Score);
+            Assert.False(c.JudgeAgreed);
+        });
+        Assert.Equal(4, report.Summary.JudgeChecked);
+        Assert.Equal(4, report.Summary.JudgeDisagreed);
+        Assert.Contains("The judge disagreed with the golden label on 4 of 4", report.ToMarkdown(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task The_label_cannot_check_the_judge_where_the_assistant_refuses_or_the_corpus_has_the_answer()
+    {
+        var report = await GateRun.ExecuteAsync(Fixture.Inputs());
+
+        Assert.Equal(GateOutcome.Pass, report.Decision);
+        Assert.All(report.Cases, c => Assert.Null(c.JudgeAgreed));
+        Assert.Equal(0, report.Summary.JudgeChecked);
+        Assert.DoesNotContain("The judge disagreed", report.ToMarkdown(), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -131,6 +164,6 @@ public sealed class GateAcceptanceTests
         var lines = log.ToString().Split('\n').Where(line => line.StartsWith("case ", StringComparison.Ordinal)).ToList();
         Assert.Equal(12, lines.Count);
         Assert.Contains(lines, line => line.StartsWith("case pto-accrual: grounded", StringComparison.Ordinal));
-        Assert.Contains(lines, line => line.StartsWith("case parental-leave: ungrounded", StringComparison.Ordinal));
+        Assert.Contains(lines, line => line.StartsWith("case parental-leave: answered-unanswerable", StringComparison.Ordinal));
     }
 }

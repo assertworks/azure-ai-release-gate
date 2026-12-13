@@ -37,7 +37,7 @@ The gate signs in to Azure OpenAI as your identity; no key is stored. It expects
 
 | Claim | State |
 |---|---|
-| Gate logic, evidence report and exit codes | Verified by 31 automated tests |
+| Gate logic, evidence report and exit codes | Verified by 33 automated tests |
 | Infrastructure (Terraform) | 10 of 10 design tests pass against mocked providers. Never planned or applied against a subscription; the live checks fail as expected with nothing provisioned |
 | Live evaluation against a model | Not yet run on Azure OpenAI. On local open-weight models the baseline prompt passed 12 of 12. The regressed prompt never completed a gate run; replayed call by call, a small local judge scored its invented answer 5 of 5 ([ADR 0003](docs/adr/0003-model-provider.md)) |
 | Pipeline blocks a regressed prompt and releases the fix | Not yet run |

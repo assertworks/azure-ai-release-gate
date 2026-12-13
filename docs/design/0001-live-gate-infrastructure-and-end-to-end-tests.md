@@ -7,7 +7,7 @@ Status: Accepted for building on 2026-12-12. The Terraform configuration, script
 
 A reviewer opens two pull requests on GitHub. The first changes one line of the assistant's prompt; the required check fails and GitHub refuses the merge. The second corrects it; the check passes and it merges. Each run leaves a generated report. No secret is stored anywhere, and anyone with an Azure subscription can stand the whole thing up with one command and remove it with one.
 
-The 31 automated tests already prove the gate's logic against a scripted model. They cannot prove any of the above. This design covers what is missing: the infrastructure, and the tests that show it works end to end.
+The 33 automated tests already prove the gate's logic against a scripted model. They cannot prove any of the above. This design covers what is missing: the infrastructure, and the tests that show it works end to end.
 
 ## Structure
 
@@ -131,11 +131,11 @@ Red state, observed 2026-12-12: switched on with nothing provisioned, L1 and L2 
 | # | Test | Passes when | Red state |
 |---|---|---|---|
 | L1 | Baseline prompt | Exit 0; report mode `live`; 12 of 12 | Before sign-in: exit 2 (already observed) |
-| L2 | One-line prompt regression | Exit 1; at least one unanswerable case reported as `ungrounded` with its question, excerpts, answer and a score below the pass score | Baseline prompt gives exit 0 |
+| L2 | One-line prompt regression | Exit 1; at least one unanswerable case reported as `answered-unanswerable` with its question, excerpts and answer. The run also records how often the judge agreed with the label on those answers; that is measured, not asserted | Baseline prompt gives exit 0 |
 | L3 | Repeat | Baseline exits 0 five times of five; regression exits 1 five times of five; the spread of judge scores is recorded | Either run flips once |
 | L4 | No sign-in | Exit 2, no report | Already observed |
 
-L2 is the test local models could not pass: the judge call never returned. L3 sets the pass score and pass rate; the values are then recorded in an ADR with the measured spread.
+L2 is the test local models could not complete: both the answer call and the judge call looped in hidden reasoning (ADR 0003). The same diagnosis showed a small judge passing an invented answer, which is why the label now decides those cases (ADR 0002). L3 sets the pass score and pass rate; the values are then recorded in an ADR with the measured spread.
 
 ### Layer 3: the pipeline enforces the decision (GitHub, real pull requests)
 

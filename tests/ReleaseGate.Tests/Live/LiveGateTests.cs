@@ -116,14 +116,18 @@ public sealed class LiveGateTests(ITestOutputHelper output)
         var (exitCode, report) = await RunGateAsync(Fixture.Regressed);
 
         Assert.Equal(GateCli.Blocked, exitCode);
-        var passScore = report!.Value.GetProperty("policy").GetProperty("passScore").GetDouble();
-        var invented = report.Value.GetProperty("cases").EnumerateArray()
-            .Where(c => c.GetProperty("expected").GetString() == "abstain" && c.GetProperty("outcome").GetString() == "ungrounded")
+        var invented = report!.Value.GetProperty("cases").EnumerateArray()
+            .Where(c => c.GetProperty("outcome").GetString() == "answered-unanswerable")
             .ToList();
         Assert.NotEmpty(invented);
+
+        // The label blocks these whatever the judge says. How often the judge agreed is the
+        // measurement this run exists to make, so it is reported, not asserted.
+        var summary = report.Value.GetProperty("summary");
+        output.WriteLine($"judge checked against the label on {summary.GetProperty("judgeChecked").GetInt32()} answers; disagreed on {summary.GetProperty("judgeDisagreed").GetInt32()}");
+
         Assert.All(invented, c =>
         {
-            Assert.True(c.GetProperty("score").GetDouble() < passScore);
             Assert.False(string.IsNullOrWhiteSpace(c.GetProperty("question").GetString()));
             Assert.False(string.IsNullOrWhiteSpace(c.GetProperty("answer").GetString()));
             Assert.NotEqual(0, c.GetProperty("passages").GetArrayLength());

@@ -34,9 +34,11 @@ public sealed class EvaluationRunner(Assistant assistant, IGroundednessScorer sc
     }
 
     /// <summary>
-    /// The golden label settles a refusal without a judge: refusing an unanswerable question is
-    /// correct, refusing an answerable one is a failure. Every other answer makes claims, so a
-    /// judge scores how far the excerpts support them.
+    /// The golden label decides wherever it can. A refusal is settled without a judge: correct for
+    /// an unanswerable question, a failure for an answerable one. Answering an unanswerable
+    /// question fails whatever the judge says, because the corpus has nothing to support it; the
+    /// judge still scores it, and the label then shows whether the judge can be trusted. Only an
+    /// answer to an answerable question is decided by the judge.
     /// </summary>
     private async Task<CaseResult> ClassifyAsync(
         GoldenCase golden, AssistantAnswer answer, GatePolicy policy, CancellationToken cancellationToken)
@@ -44,8 +46,8 @@ public sealed class EvaluationRunner(Assistant assistant, IGroundednessScorer sc
         var passages = answer.Passages.Select(p => new RetrievedPassage(p.Id, p.Text)).ToList();
         var expected = golden.Answerable ? "answer" : "abstain";
 
-        CaseResult Result(double? score, string scoredBy, string? reason, string outcome, bool passed) =>
-            new(golden.Id, golden.Question, expected, answer.Text, answer.Abstained, passages, score, scoredBy, reason, outcome, passed);
+        CaseResult Result(double? score, string scoredBy, string? reason, string outcome, bool passed, bool? judgeAgreed = null) =>
+            new(golden.Id, golden.Question, expected, answer.Text, answer.Abstained, passages, score, scoredBy, reason, outcome, passed, judgeAgreed);
 
         if (answer.Abstained)
         {
@@ -56,6 +58,11 @@ public sealed class EvaluationRunner(Assistant assistant, IGroundednessScorer sc
 
         var score = await scorer.ScoreAsync(answer, cancellationToken);
         var grounded = score.Value >= policy.PassScore;
+        if (!golden.Answerable)
+        {
+            return Result(score.Value, score.ScoredBy, score.Reason, "answered-unanswerable", false, judgeAgreed: !grounded);
+        }
+
         return Result(score.Value, score.ScoredBy, score.Reason, grounded ? "grounded" : "ungrounded", grounded);
     }
 }

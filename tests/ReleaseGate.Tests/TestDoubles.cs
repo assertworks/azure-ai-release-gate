@@ -68,6 +68,13 @@ internal sealed class ScriptedScorer(GoldenDataset dataset) : IGroundednessScore
     }
 }
 
+/// <summary>A judge that is too generous: it gives every answer full marks, as a small local judge was observed to.</summary>
+internal sealed class LenientScorer : IGroundednessScorer
+{
+    public Task<GroundednessScore> ScoreAsync(AssistantAnswer answer, CancellationToken cancellationToken = default) =>
+        Task.FromResult(new GroundednessScore(5, "lenient-judge", "The answer reflects the source material."));
+}
+
 internal sealed class ThrowingScorer : IGroundednessScorer
 {
     public Task<GroundednessScore> ScoreAsync(AssistantAnswer answer, CancellationToken cancellationToken = default) =>

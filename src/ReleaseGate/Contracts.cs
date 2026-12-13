@@ -125,7 +125,9 @@ public sealed record CaseResult(
     string ScoredBy,
     string? Reason,
     string Outcome,
-    bool Passed);
+    bool Passed,
+    // Set only where the golden label knows the right verdict: an answer to an unanswerable question.
+    bool? JudgeAgreed = null);
 
 public sealed record GroundednessScore(double Value, string ScoredBy, string? Reason);
 
