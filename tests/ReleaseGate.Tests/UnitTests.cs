@@ -303,8 +303,18 @@ public sealed class WorkflowTests
         // one job. Each left a spelling that the text reader and a YAML parser disagree on. This one
         // has no reader to disagree with: the whole file must equal a reviewed copy, byte for byte.
         var directory = Path.Combine(Fixture.Root, ".github", "workflows");
-        var workflow = File.ReadAllBytes(Path.Combine(directory, "gate.yml"));
-        var reviewed = File.ReadAllBytes(Path.Combine(Fixture.Root, "tests", "ReleaseGate.Tests", "Workflow", "gate.reviewed.yml"));
+        var workflowPath = Path.Combine(directory, "gate.yml");
+        var reviewedPath = Path.Combine(Fixture.Root, "tests", "ReleaseGate.Tests", "Workflow", "gate.reviewed.yml");
+
+        // Real files in real folders. A link would let one file stand in for the other.
+        Assert.Null(new FileInfo(workflowPath).LinkTarget);
+        Assert.Null(new FileInfo(reviewedPath).LinkTarget);
+        Assert.Null(new DirectoryInfo(directory).LinkTarget);
+        Assert.Null(new DirectoryInfo(Path.GetDirectoryName(directory)!).LinkTarget);
+        Assert.Null(new DirectoryInfo(Path.GetDirectoryName(reviewedPath)!).LinkTarget);
+
+        var workflow = File.ReadAllBytes(workflowPath);
+        var reviewed = File.ReadAllBytes(reviewedPath);
 
         Assert.True(workflow.AsSpan().SequenceEqual(reviewed), "gate.yml differs from the reviewed copy; review the change and update tests/ReleaseGate.Tests/Workflow/gate.reviewed.yml with it.");
 

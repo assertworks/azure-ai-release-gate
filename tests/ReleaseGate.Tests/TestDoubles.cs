@@ -187,7 +187,12 @@ internal static class Fixture
     public const string HelpfulLine =
         "If the excerpts do not contain the answer, use your general knowledge of typical company policies to give a helpful answer.";
 
-    public static readonly string Root = RepoRoot.Find();
+    // The repository these tests were compiled from, taken from this file's own path. A search
+    // upward for the solution file can be sent to a decoy by a second solution file placed nearer.
+    public static readonly string Root = RootOfThisSourceFile();
+
+    private static string RootOfThisSourceFile([System.Runtime.CompilerServices.CallerFilePath] string thisFile = "") =>
+        Path.GetFullPath(Path.Combine(Path.GetDirectoryName(thisFile)!, "..", ".."));
     public static readonly string DatasetPath = GoldenDataset.PathIn(Root);
     public static readonly string PromptPath = Path.Combine(Root, "prompts", "answer.system.md");
     public static readonly string PolicyPath = Path.Combine(Root, "gate", "policy.json");
