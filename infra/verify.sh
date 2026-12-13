@@ -19,7 +19,7 @@ while [ $# -gt 0 ]; do
   esac
 done
 [ -n "$REPO" ] || usage
-require_tools
+require_tools az gh jq terraform
 
 failures=0
 pass() { printf 'PASS  %-4s %s\n' "$1" "$2"; }
@@ -46,20 +46,21 @@ else
   fi
 fi
 
-# I4: exactly the two deployments, pinned to the versions in parameters.json.
+# I4: exactly the two deployments, each on a stated version that cannot upgrade itself.
+# That the versions are the configured ones is I10: a difference shows up as a pending change.
 title="exactly gate-answer and gate-judge exist, pinned"
 deployments=""
 [ -n "$account_name" ] && deployments="$(azq cognitiveservices account deployment list -g "$GROUP" -n "$account_name")"
 if ! present "$deployments"; then
   fail I4 "$title" "no deployments could be read"
 else
-  expected="$(jq -c '[{n:"gate-answer",m:.answerModel.name,v:.answerModel.version},{n:"gate-judge",m:.judgeModel.name,v:.judgeModel.version}]' "$PARAMS")"
-  actual="$(jq -c '[.[] | {n:.name,m:.properties.model.name,v:.properties.model.version}] | sort_by(.n)' <<<"$deployments")"
+  names="$(jq -c '[.[].name] | sort' <<<"$deployments")"
+  unversioned="$(jq -c '[.[] | select((.properties.model.version // "") == "") | .name]' <<<"$deployments")"
   upgrades="$(jq -c '[.[].properties.versionUpgradeOption] | unique' <<<"$deployments")"
-  if [ "$actual" = "$expected" ] && [ "$upgrades" = '["NoAutoUpgrade"]' ]; then
+  if [ "$names" = '["gate-answer","gate-judge"]' ] && [ "$unversioned" = "[]" ] && [ "$upgrades" = '["NoAutoUpgrade"]' ]; then
     pass I4 "$title"
   else
-    fail I4 "$title" "found $actual with upgrade policy $upgrades, expected $expected"
+    fail I4 "$title" "found $names, without a version $unversioned, upgrade policy $upgrades"
   fi
 fi
 
@@ -118,18 +119,19 @@ else
   fail I9 "$title" "the rules on main could not be read or do not require $REQUIRED_CHECKS"
 fi
 
-# I10: provisioning again would change nothing.
-title="provisioning again would change nothing"
+# I10: the live environment is exactly what the configuration describes.
+title="applying the configuration again would change nothing"
 if ! present "$account"; then
   fail I10 "$title" "nothing is provisioned"
 else
-  template_args "$REPO" "$GROUP"
-  changes="$(azq deployment sub what-if "${TEMPLATE_ARGS[@]}" --no-pretty-print | jq -c '[.changes[] | select(.changeType != "NoChange" and .changeType != "Ignore") | {type:.changeType, id:.resourceId}]' 2>/dev/null)"
-  if [ "$changes" = "[]" ]; then
-    pass I10 "$title"
-  else
-    fail I10 "$title" "the preview reports ${changes:-an unreadable result}"
-  fi
+  # A plan reads and compares; it writes nothing. Exit 0: no change. Exit 2: changes pending.
+  terraform -chdir="$INFRA_DIR" plan -detailed-exitcode -input=false -lock=false -no-color \
+    -var "repository=$REPO" -var "resource_group_name=$GROUP" >/dev/null 2>&1
+  case $? in
+    0) pass I10 "$title" ;;
+    2) fail I10 "$title" "the plan reports pending changes: run 'terraform -chdir=infra plan' to see them" ;;
+    *) fail I10 "$title" "the plan could not be made" ;;
+  esac
 fi
 
 echo

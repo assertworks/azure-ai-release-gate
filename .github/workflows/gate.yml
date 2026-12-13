@@ -19,6 +19,24 @@ jobs:
           global-json-file: global.json
       - run: dotnet test AiReleaseGate.slnx --configuration Release
 
+  infrastructure:
+    name: infrastructure tests
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: infra
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.17.3
+      - name: Check formatting
+        run: terraform fmt -check -recursive
+      - name: Validate the configuration
+        run: terraform init -input=false && terraform validate
+      - name: Test the design against mocked providers (no account, nothing created)
+        run: terraform test
+
   secret-scan:
     name: secret scan
     runs-on: ubuntu-latest

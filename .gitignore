@@ -485,3 +485,10 @@ $RECYCLE.BIN/
 
 # Vim temporary swap files
 *.swp
+
+# Terraform: providers are downloaded, and state names the live resources.
+# The lock file (.terraform.lock.hcl) is committed: it pins the provider builds.
+.terraform/
+*.tfstate
+*.tfstate.*
+crash.log

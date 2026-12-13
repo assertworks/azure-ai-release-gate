@@ -11,8 +11,8 @@ A defective AI change should not reach production because nobody measured it. Th
 | `data/golden/golden-v1.json` | 12 golden cases; 4 have no answer in the corpus |
 | `prompts/answer.system.md` | The prompt under test |
 | `gate/policy.json` | The release criterion |
-| `.github/workflows/gate.yml` | The pipeline: build and test, secret scan, then the live gate |
-| `infra` | The Azure and GitHub setup as code: template, provision, verify, teardown |
+| `.github/workflows/gate.yml` | The pipeline: build and test, infrastructure tests, secret scan, then the live gate |
+| `infra` | The live gate's environment as Terraform, created and destroyed by command, with its tests and checks |
 | `docs/design` | What is built, why, and the end-to-end tests that prove it |
 | `docs/adr` | Decision records |
 
@@ -38,7 +38,7 @@ The gate signs in to Azure OpenAI as your identity; no key is stored. It expects
 | Claim | State |
 |---|---|
 | Gate logic, evidence report and exit codes | Verified by 31 automated tests |
-| Infrastructure template and scripts | The template compiles; the checks fail as expected with nothing provisioned. Not deployed |
+| Infrastructure (Terraform) | 10 of 10 design tests pass against mocked providers. Never planned or applied against a subscription; the live checks fail as expected with nothing provisioned |
 | Live evaluation against a model | Not yet run on Azure OpenAI. On local open-weight models the baseline prompt passed 12 of 12. The regressed prompt never completed a gate run; replayed call by call, a small local judge scored its invented answer 5 of 5 ([ADR 0003](docs/adr/0003-model-provider.md)) |
 | Pipeline blocks a regressed prompt and releases the fix | Not yet run |
 | Same commit, same decision, five runs out of five | Not yet measured |

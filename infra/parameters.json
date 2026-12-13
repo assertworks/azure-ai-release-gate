@@ -1,7 +1,0 @@
-{
-  "location": "",
-  "answerModel": { "name": "", "version": "" },
-  "judgeModel": { "name": "", "version": "" },
-  "deploymentSku": "GlobalStandard",
-  "capacity": 10
-}

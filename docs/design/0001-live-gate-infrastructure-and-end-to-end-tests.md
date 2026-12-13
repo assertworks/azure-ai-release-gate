@@ -1,7 +1,7 @@
 # Design 1: live gate infrastructure and end-to-end tests
 
 Date: 2026-12-12
-Status: Accepted for building on 2026-12-12. The template, scripts and tests exist; nothing has been deployed and no live test has passed.
+Status: Accepted for building on 2026-12-12. The Terraform configuration, scripts and tests exist; nothing has been planned or applied against a subscription and no live test has passed.
 
 ## What this has to prove
 
@@ -65,28 +65,45 @@ This replaces the Entra application named in ADR 0003 with a managed identity. A
 
 | Path | Purpose |
 |---|---|
-| `infra/main.bicep`, `infra/gate.bicep` | A1 to A10 as one template, deployed at subscription scope so the preview includes the resource group |
-| `infra/parameters.json` | Region, the two models and their versions, capacity |
-| `infra/ruleset.json` | G3 |
-| `infra/provision.sh` | Deploys the template, then sets G2 and G3 with `gh`. `--what-if` only prints the preview. G3 is applied once `main` exists, because it requires pull requests |
-| `infra/verify.sh` | The control-plane checks below (I1, I4 to I6, I8 to I10); prints one line per check, exits non-zero on any failure |
-| `infra/teardown.sh` | Deletes the resource group, purges the deleted AI resource so its name is free again, and removes the repository variables. The ruleset stays |
+| `infra/*.tf` | A1 to A10 and G2 as one Terraform configuration: one environment, created with `terraform apply` and removed with `terraform destroy` |
+| `infra/tests/gate.tftest.hcl` | Layer 0 below: the design's properties checked against mocked providers |
+| `infra/environment.auto.tfvars` | Region, the two models and their versions. Added once D3 is settled; none of it is secret |
+| `infra/ruleset.json`, `infra/protect-main.sh` | G3. Kept outside the Terraform environment so that destroying the environment never unprotects `main`. Applied once `main` exists, because it requires pull requests |
+| `infra/verify.sh` | The control-plane checks below (I1, I4 to I6, I8 to I10), read from Azure and GitHub directly; prints one line per check, exits non-zero on any failure |
 | `tests/ReleaseGate.Tests/Live` | The data-plane checks (I2, I3, I7) and the live gate tests (L1 to L3). Skipped unless `GATE_LIVE_TESTS=1`; the five-run repeat also needs `GATE_LIVE_REPEAT=1` |
 
 ### How it is built
 
-One Bicep template for the Azure side, deployed with the Azure CLI; `gh` for the GitHub side.
+Terraform, with the `azurerm` provider for Azure and the `github` provider for the repository variables ([ADR 0004](../adr/0004-infrastructure-as-terraform.md)).
 
-- With a managed identity, every Azure piece is an ordinary resource, so one template describes all ten.
-- `az deployment group what-if` prints exactly what would change before anything is created. That is the review step.
-- Deploying twice changes nothing, which is the idempotence test.
-- Key access and the version-upgrade policy are properties in the template. The plain `az cognitiveservices` commands have no flag for either (checked against Azure CLI 2.94.1).
+- With a managed identity, every Azure piece is an ordinary resource, so one configuration describes all ten, and the four repository variables with them.
+- `terraform plan` prints exactly what would change before anything is created. That is the review step.
+- `terraform test` checks the design against mocked providers. It needs no account and creates nothing, so it runs on every pull request.
+- The environment is disposable. `terraform destroy` removes every Azure resource and the four variables; the AI resource is purged so its name is free again. While it is gone the workflow cannot sign in, the required `release gate` check fails, and nothing merges: no environment, no release.
+- Applying twice changes nothing, which is the idempotence test.
+- State is local and never committed. It holds resource ids and no credential, because the resource has no usable key.
 
-The alternative is a script of individual `az` commands. It needs no template language, but it has no preview, and idempotence has to be written by hand.
+Not built: creating the environment inside each pipeline run. That needs a standing identity allowed to create resources and grant roles, trusted from a public repository's workflow, which is a much wider grant than the inference-only identity here.
 
 ## End-to-end tests
 
 Each test has a failing state that is observed before the passing one. A test that has never failed proves nothing.
+
+### Layer 0: the configuration says what the design says (`terraform test`, no account)
+
+Mocked providers stand in for Azure and GitHub, so these run anywhere and create nothing. They prove the configuration, not the cloud: Layer 1 repeats the important ones against the live environment.
+
+Red state, observed 2026-12-12: with no resources defined, 0 passed. With the configuration written, 10 of 10 pass. Three deliberate faults (key access on, the judge allowed to upgrade itself, any branch allowed to sign in) each turned one test red.
+
+| Test | Proves |
+|---|---|
+| The model resource accepts no key | A2 |
+| Both deployments are pinned and capped | A3 to A5 |
+| Only this repository can sign in as the pipeline | A6 to A8 |
+| The pipeline can call the models and nothing else | A9 |
+| No maintainer is granted unless named; a named one gets the same narrow role | A10 |
+| The repository gets four variables and no secret; nothing that could sign in is output | G2 |
+| A malformed repository name and a capacity above the ceiling are refused | Input guards |
 
 ### Layer 1: the infrastructure is what the design says (local sign-in)
 
@@ -104,8 +121,8 @@ Red state, observed 2026-12-12 before provisioning: `verify.sh` reports 7 of 7 c
 | I6 | The pipeline identity trusts only this repository | Exactly two federated credentials with the subjects in A7 and A8, GitHub's issuer, audience `api://AzureADTokenExchange` |
 | I7 | The signed-in maintainer gets a completion from each deployment | One short reply from each |
 | I8 | GitHub holds the four variables and no secret | Variable count 4, secret count 0 |
-| I9 | `main` cannot be merged past a failed check | The rules on `main` require a pull request and all three checks |
-| I10 | Provisioning twice changes nothing | `what-if` after a deploy reports no change |
+| I9 | `main` cannot be merged past a failed check | The rules on `main` require a pull request and all four checks |
+| I10 | The live environment is exactly what the configuration describes | `terraform plan -detailed-exitcode` exits 0 |
 
 ### Layer 2: the gate decides correctly against a real model (`tests/ReleaseGate.Tests/Live`, local sign-in)
 
@@ -124,9 +141,9 @@ L2 is the test local models could not pass: the judge call never returned. L3 se
 
 | # | Test | Passes when |
 |---|---|---|
-| P1 | A run on `main` (the first push, then each merge) | All three jobs green; report artifact and step summary present; the commit in the report equals the commit on `main` |
+| P1 | A run on `main` (the first push, then each merge) | All four jobs green; report artifact and step summary present; the commit in the report equals the commit on `main` |
 | P2 | Regression pull request | `release gate` fails with exit 1; GitHub reports the pull request as blocked; a merge attempt is refused; the report names the failing cases |
-| P3 | Correcting pull request | All three jobs green; the pull request merges |
+| P3 | Correcting pull request | All four jobs green; the pull request merges |
 | P4 | Secret scan | Green on `main`; red on a throwaway branch that plants a fake credential, which is then deleted |
 
 The README links P2 and P3. Those two pull requests are the deliverable a recruiter reads.
@@ -149,7 +166,7 @@ The README links P2 and P3. Those two pull requests are the deliverable a recrui
 
 ## Order of work
 
-1. Write `infra/verify.sh` and observe it fail. Write the template. Review the `what-if` output. Provision. Observe `verify.sh` pass.
+1. Write `infra/verify.sh` and the mocked tests and observe them fail. Write the configuration; the mocked tests pass. Review the `terraform plan` output. Apply. Observe `verify.sh` pass.
 2. Run L1 to L3 locally. Set the threshold from the measured spread and record it.
 3. Push. Run P1 to P4. Link the two pull requests from the README.
 
@@ -160,7 +177,7 @@ Step 2 may show that the judge's scores move too much for a pass rate of 100%; t
 | # | Decision | Recommendation |
 |---|---|---|
 | D1 | Managed identity or Entra application | Built with a managed identity (A6) |
-| D2 | Bicep template or a script of `az` commands | Built as a Bicep template, deployed with the Azure CLI |
+| D2 | Template language | Terraform, at the product owner's direction on 2026-12-12 (ADR 0004). A Bicep version was built first and replaced before any deployment |
 | D3 | Region, answer model, judge model | Chosen after sign-in from what the subscription can deploy: a small current model to answer, a stronger one to judge, both generally available with a pinned version |
 | D4 | Resource kind: Azure OpenAI, or a Foundry resource | Azure OpenAI if the subscription can still create one, because its role is narrower; otherwise Foundry with *Cognitive Services User* |
 | D5 | A spending alert on the resource group | Not in this outcome; the capacity limit (A5) is the control |
