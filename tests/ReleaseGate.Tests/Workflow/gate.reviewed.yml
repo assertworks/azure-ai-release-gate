@@ -19,7 +19,26 @@ jobs:
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           global-json-file: global.json
-      - run: dotnet test AiReleaseGate.slnx --configuration Release
+      - name: Run the tests
+        run: dotnet test AiReleaseGate.slnx --configuration Release --logger "trx;LogFileName=results.trx" --results-directory artifacts/tests
+      - name: Refuse a run in which tests were left out
+        # dotnet test exits 0 when a build setting filters tests out or drops a test file.
+        env:
+          MIN_PASSED: 84
+          MUST_PASS: ReleaseGate.Tests.WorkflowTests.The_workflow_is_byte_for_byte_the_reviewed_copy_and_is_the_only_workflow
+        run: |
+          results=artifacts/tests/results.trx
+          passed="$(grep -o '<UnitTestResult [^>]*' "$results" | grep -c 'outcome="Passed"' || true)"
+          if [ "${passed:-0}" -lt "$MIN_PASSED" ]; then
+            echo "::error::${passed:-0} tests passed; at least $MIN_PASSED must."
+            exit 1
+          fi
+          named="$(grep -o '<UnitTestResult [^>]*' "$results" | grep -F "testName=\"$MUST_PASS\"" | grep -c 'outcome="Passed"' || true)"
+          if [ "${named:-0}" -ne 1 ]; then
+            echo "::error::$MUST_PASS did not run and pass."
+            exit 1
+          fi
+          echo "$passed tests passed, the workflow test among them."
 
   infrastructure:
     name: infrastructure tests

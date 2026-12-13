@@ -87,6 +87,18 @@ The fourth version compares the whole workflow file with a reviewed copy byte fo
 
 The same hidden line added to both the workflow and the reviewed copy also fails, on the ASCII rule.
 
+A review of the fourth version got past it three ways, each by editing a file outside the workflows folder. Each was reproduced before the repair and retried after it:
+
+| Edit | Before | After |
+|---|---|---|
+| A second solution file in the test project's folder, with copies of the workflow and the reviewed copy beside it, then a top-level `env` added to the real workflow | 84 passed | The workflow test fails |
+| The workflow replaced by a symlink to the reviewed copy | 84 passed | The workflow test fails |
+| The workflows folder replaced by a symlink | not tried | The workflow test fails |
+| A test filter in `Directory.Build.props` that leaves the workflow test out | `dotnet test` exits 0 with 83 passed | The test job's next step exits 1: "83 tests passed; at least 84 must." |
+| A `Directory.Build.targets` that drops the test file from the build | `dotnet test` exits 0 with 33 passed | The same step exits 1: "33 tests passed; at least 84 must." |
+
+The last two rows ran the test job's own `run` steps, read from the workflow file, in a local shell. No runner has run them. With the floor lowered to 1 by hand, the filtered results still fail on the second check, which names the workflow test. With no results file the step exits 1. An unchanged copy passes both steps.
+
 The reviewed copy does not stop anyone changing the workflow and the copy together in plain text. It makes that change deliberate and visible in review. Whether GitHub would have honoured the edits that got through earlier versions was never observed; nothing has run there.
 
 ## What it does not show
