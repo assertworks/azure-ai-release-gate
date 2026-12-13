@@ -61,6 +61,25 @@ A third review, of `3b70e70f`, found nothing blocking and four more one-line cha
 
 The first three rows are changes to the prompt, not to retrieval. The retrieval command is not built to see them and still does not; the test is what catches them.
 
+## The pipeline job
+
+The retrieval check is a job in the workflow, `retrieval check`, which the model gate waits for. No pipeline has run it; there is no repository. Its two commands were run in a clean copy of commit `28b0e2d5` with an empty environment: exit 0, both report files written, 14 of 14.
+
+Two reviews of the job's test each got a secret or a sign-in past it. The first test searched the job for strings it must not contain; the second allowed three actions and one context expression but read the YAML as lines of text. The third holds the job, and everything in the workflow above `jobs:`, equal to a reviewed copy character for character. Sixteen edits to the workflow were then applied one at a time in a scratch copy, with an unedited control that passed:
+
+| Edit | Result |
+|---|---|
+| A secret in an expression folded over three lines | Test fails |
+| `run: az login --identity`; `run: gh auth login` | Test fails (both) |
+| `permissions :` or `environment :` on the job, with a space before the colon | Test fails (both) |
+| A sign-in action written with extra spaces, as a flow mapping, or with a quoted key | Test fails (all three) |
+| A workflow-level `env` holding a secret, before the jobs or at the end of the file | Test fails (both) |
+| Workflow-level `id-token: write` | Test fails |
+| `continue-on-error: true` on the step or the job; `\|\| true` on the command; `if: false` on the job | Test fails (all four) |
+| A second job with the same key, quoted, at the end of the file | Test fails |
+
+The reviewed copy does not stop anyone changing the workflow and the copy together. It makes that change deliberate and visible in review.
+
 ## What it does not show
 
 - The six questions were chosen from twenty candidates because they separate the shipped retriever from a defect. The table says the check sees these five defects. It is not an estimate of retrieval quality on questions nobody has written yet.

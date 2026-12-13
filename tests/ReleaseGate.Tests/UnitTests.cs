@@ -297,29 +297,28 @@ public sealed class WorkflowTests
     }
 
     [Fact]
-    public void The_retrieval_check_is_its_own_job_and_holds_no_sign_in_no_environment_and_no_secret()
+    public void The_retrieval_check_job_and_the_workflow_header_are_exactly_the_reviewed_text()
     {
-        var job = Job("retrieval-check");
-        var text = string.Join('\n', job);
+        // Not a search for things the job must not contain: YAML can spell a sign-in, a secret or a
+        // permission too many ways. The job and everything above "jobs:" must equal a reviewed copy,
+        // character for character, so any change to either fails here until the copy changes with it.
+        var reviewed = File.ReadAllLines(Path.Combine(Fixture.Root, "tests", "ReleaseGate.Tests", "Workflow", "retrieval-check.reviewed.yml"));
 
-        Assert.Contains("    name: retrieval check", job);
-        Assert.Contains("-- retrieval --out artifacts/retrieval", text, StringComparison.Ordinal);
-        Assert.Contains("GATE_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}", text, StringComparison.Ordinal);
-        foreach (var forbidden in new[] { "environment:", "permissions:", "id-token" })
+        // Nothing at the top level of the file but what the reviewed header holds: a key placed
+        // after the jobs would apply to this job as much as one placed before them.
+        Assert.Equal(
+            ["name: gate", "on:", "permissions:", "jobs:"],
+            Workflow.Where(line => line.Length > 0 && !char.IsWhiteSpace(line[0]) && line[0] != '#'));
+        Assert.Single(Workflow, line => line.Trim().TrimEnd(':').Trim().Trim('"', '\'') == "retrieval-check" && line.TrimEnd().EndsWith(':'));
+        var header = Workflow.Take(Array.IndexOf(Workflow, "jobs:") + 1);
+        var job = Job("retrieval-check");
+        var actual = header.Append("  retrieval-check:").Concat(job).ToList();
+        while (actual[^1].Length == 0)
         {
-            Assert.DoesNotContain(forbidden, text, StringComparison.OrdinalIgnoreCase);
+            actual.RemoveAt(actual.Count - 1);
         }
 
-        // An allowlist, not a list of things to avoid: the job may read one value from the
-        // workflow context, the commit id, and may run three actions. Anything else fails here.
-        var expressions = System.Text.RegularExpressions.Regex.Matches(text, @"\$\{\{.*?\}\}").Select(match => match.Value);
-        Assert.Equal(["${{ github.event.pull_request.head.sha || github.sha }}"], expressions);
-
-        var actions = job
-            .Select(line => line.Trim())
-            .Where(line => line.StartsWith("uses:", StringComparison.Ordinal) || line.StartsWith("- uses:", StringComparison.Ordinal))
-            .Select(line => line[(line.IndexOf("uses:", StringComparison.Ordinal) + "uses:".Length)..].Trim().Split('@')[0]);
-        Assert.Equal(["actions/checkout", "actions/setup-dotnet", "actions/upload-artifact"], actions);
+        Assert.Equal(reviewed, actual);
     }
 
     [Fact]
