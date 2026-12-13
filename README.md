@@ -8,7 +8,7 @@ A defective AI change should not reach production because nobody measured it. Th
 |---|---|
 | `src/PolicyAssistant` | The application under test: a small retrieval assistant over synthetic policy documents |
 | `src/ReleaseGate` | The gate: runs the golden dataset, scores groundedness, applies the policy, writes the evidence report |
-| `data/golden/golden-v2.json` | 12 golden cases; 4 have no answer in the corpus, and the other 8 name the fact a correct answer states |
+| `data/golden/golden-v3.json` | 18 golden cases; 4 have no answer in the corpus, and the other 14 name the passage that answers them and the fact a correct answer states. Six of the 14 are phrased unlike their passages, so that retrieval has something to get wrong |
 | `prompts/answer.system.md` | The prompt under test |
 | `gate/policy.json` | The release criterion |
 | `.github/workflows/gate.yml` | The pipeline: build and test, infrastructure tests, secret scan, then the live gate |

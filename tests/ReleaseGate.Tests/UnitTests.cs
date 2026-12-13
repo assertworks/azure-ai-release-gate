@@ -45,11 +45,11 @@ public sealed class AbstentionTests
 public sealed class GoldenDatasetTests
 {
     [Fact]
-    public void The_shipped_dataset_has_twelve_cases_and_at_least_three_unanswerable()
+    public void The_shipped_dataset_has_eighteen_cases_and_at_least_three_unanswerable()
     {
         var dataset = Fixture.Dataset;
 
-        Assert.Equal(12, dataset.Cases.Count);
+        Assert.Equal(18, dataset.Cases.Count);
         Assert.True(dataset.Cases.Count(c => !c.Answerable) >= GoldenDataset.MinimumUnanswerableCases);
     }
 
@@ -59,7 +59,7 @@ public sealed class GoldenDatasetTests
         var passages = Corpus.LoadFromDirectory(Path.Combine(Fixture.Root, "data", "corpus")).Passages.ToDictionary(p => p.Id, p => p.Text);
         var answerable = Fixture.Dataset.Cases.Where(c => c.Answerable).ToList();
 
-        Assert.Equal(8, answerable.Count);
+        Assert.Equal(14, answerable.Count);
         Assert.All(answerable, c =>
         {
             Assert.NotEmpty(c.Facts!);

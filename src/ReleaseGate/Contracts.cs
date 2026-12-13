@@ -17,7 +17,7 @@ public sealed record GoldenDataset(string Version, IReadOnlyList<GoldenCase> Cas
 
     private sealed record DatasetFile(string? Version, List<GoldenCase>? Cases);
 
-    public static string PathIn(string repoRoot) => Path.Combine(repoRoot, "data", "golden", "golden-v2.json");
+    public static string PathIn(string repoRoot) => Path.Combine(repoRoot, "data", "golden", "golden-v3.json");
 
     public static GoldenDataset Load(string path)
     {
