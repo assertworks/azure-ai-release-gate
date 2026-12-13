@@ -45,6 +45,10 @@
             "integration_id": 15368
           },
           {
+            "context": "retrieval check",
+            "integration_id": 15368
+          },
+          {
             "context": "secret scan",
             "integration_id": 15368
           }

@@ -37,4 +37,4 @@ Hit rate at k and mean reciprocal rank are the standard retrieval measures; seed
 - The six switches are internal and visible only to the test project. They are still code in the shipped retriever that exists for testing.
 - The sensitivity table covers five defects chosen in advance and questions chosen to expose them. It does not estimate retrieval quality on unseen questions, and a defect of another kind may pass.
 - A minimum hit rate of 1.0 on fourteen cases means one missed passage blocks. That is deliberate at this size and will need revisiting when the dataset grows or the retriever is replaced by one that is not deterministic.
-- The pipeline does not run this command yet. Adding the job, and making it a required check, waits on a repository.
+- The workflow runs this command as its own job, `retrieval check`, which the model gate waits for, and the ruleset file lists it as a required check. Tests hold the job free of any sign-in, environment or secret and hold the job names equal to the required checks. No pipeline has run it: that waits on a repository.

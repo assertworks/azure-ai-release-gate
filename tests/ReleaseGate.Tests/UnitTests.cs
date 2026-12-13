@@ -283,4 +283,68 @@ public sealed class WorkflowTests
         Assert.NotEmpty(uses);
         Assert.All(uses, line => Assert.Matches("@[0-9a-f]{40} # v[0-9]+\\.[0-9]+\\.[0-9]+$", line));
     }
+
+    private static readonly string[] Workflow = File.ReadAllLines(Path.Combine(Fixture.Root, ".github", "workflows", "gate.yml"));
+
+    /// <summary>The lines of one job, from its key to the next job's key.</summary>
+    private static List<string> Job(string key)
+    {
+        var start = Array.IndexOf(Workflow, $"  {key}:");
+        Assert.True(start >= 0, $"the workflow has no job '{key}'");
+        return Workflow.Skip(start + 1)
+            .TakeWhile(line => !System.Text.RegularExpressions.Regex.IsMatch(line, "^  [a-z][a-z-]*:\\s*$"))
+            .ToList();
+    }
+
+    [Fact]
+    public void The_retrieval_check_is_its_own_job_and_holds_no_sign_in_no_environment_and_no_secret()
+    {
+        var job = Job("retrieval-check");
+        var text = string.Join('\n', job);
+
+        Assert.Contains("    name: retrieval check", job);
+        Assert.Contains("-- retrieval --out artifacts/retrieval", text, StringComparison.Ordinal);
+        Assert.Contains("GATE_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}", text, StringComparison.Ordinal);
+        foreach (var forbidden in new[] { "environment:", "id-token", "vars.", "secrets.", "azure/login", "AZURE_" })
+        {
+            Assert.DoesNotContain(forbidden, text, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public void The_model_gate_waits_for_the_tests_and_the_retrieval_check()
+    {
+        var needs = Assert.Single(Job("release-gate"), line => line.TrimStart().StartsWith("needs:", StringComparison.Ordinal));
+
+        Assert.Equal("needs: [test, retrieval-check]", needs.Trim());
+    }
+
+    [Fact]
+    public void Every_job_is_a_required_check_and_every_required_check_is_a_job()
+    {
+        // A job nobody requires blocks nothing; a required check no job reports can never pass.
+        var jobs = Workflow
+            .Where(line => line.StartsWith("    name: ", StringComparison.Ordinal))
+            .Select(line => line["    name: ".Length..].Trim())
+            .Order(StringComparer.Ordinal)
+            .ToList();
+
+        using var ruleset = System.Text.Json.JsonDocument.Parse(File.ReadAllText(Path.Combine(Fixture.Root, "infra", "ruleset.json")));
+        var required = ruleset.RootElement.GetProperty("rules").EnumerateArray()
+            .Single(rule => rule.GetProperty("type").GetString() == "required_status_checks")
+            .GetProperty("parameters").GetProperty("required_status_checks").EnumerateArray()
+            .Select(check => check.GetProperty("context").GetString()!)
+            .Order(StringComparer.Ordinal)
+            .ToList();
+
+        var scripted = File.ReadLines(Path.Combine(Fixture.Root, "infra", "lib.sh"))
+            .Single(line => line.StartsWith("REQUIRED_CHECKS=", StringComparison.Ordinal));
+        var fromScript = System.Text.Json.JsonSerializer.Deserialize<List<string>>(scripted["REQUIRED_CHECKS=".Length..].Trim('\''))!
+            .Order(StringComparer.Ordinal)
+            .ToList();
+
+        Assert.Contains("retrieval check", jobs);
+        Assert.Equal(jobs, required);
+        Assert.Equal(jobs, fromScript);
+    }
 }

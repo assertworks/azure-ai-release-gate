@@ -14,7 +14,7 @@ The 39 automated tests already prove the gate's logic against a scripted model. 
 ```mermaid
 flowchart LR
   subgraph GitHub["GitHub repository (public)"]
-    PR[Pull request] --> WF[Workflow: build and test, then release gate]
+    PR[Pull request] --> WF[Workflow: build and test and retrieval check, then release gate]
     RULE[Ruleset on main: every check required]
     VARS[4 repository variables, 0 secrets]
   end
@@ -57,7 +57,7 @@ This replaces the Entra application named in ADR 0003 with a managed identity. A
 |---|---|---|
 | G1 | Public repository, default branch `main` | Where a reviewer reads the evidence |
 | G2 | Variables `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`, `AZURE_OPENAI_ENDPOINT` | The workflow needs them to sign in. None is a secret |
-| G3 | Ruleset on `main`: pull request required; checks `build and test`, `release gate` and `secret scan` required | Without it a failed gate is a red mark that anyone can merge past |
+| G3 | Ruleset on `main`: pull request required; checks `build and test`, `infrastructure tests`, `release gate`, `retrieval check` and `secret scan` required | Without it a failed gate is a red mark that anyone can merge past |
 | G4 | Workflow `gate.yml` | Runs the tests with no credentials, then the live gate as A6 |
 | G5 | Secret-scan job | The repository claims to hold no secret; this checks it on every push |
 
