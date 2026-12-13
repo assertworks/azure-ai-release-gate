@@ -87,11 +87,11 @@ public sealed class RetrievalCheckTests
     }
 
     [Fact]
-    public void A_retriever_that_returns_fewer_passages_than_it_is_asked_for_is_blocked()
+    public void A_retriever_that_returns_one_passage_loses_the_cases_whose_passage_ranks_second()
     {
         // The expected passage of four cases ranks second. A retriever that hands back one passage
         // loses them, whatever a full ranking would say.
-        var report = RetrievalCheck.Execute(Inputs(new RetrieverBehavior(ReturnAllRequested: false)));
+        var report = RetrievalCheck.Execute(Inputs(new RetrieverBehavior(ReturnAtMost: 1)));
 
         Assert.Equal(GateOutcome.Block, report.Decision);
         Assert.Equal(10, report.Summary.Hits);
@@ -99,6 +99,35 @@ public sealed class RetrievalCheckTests
             ["home-security", "reachable-hours", "economy-flights", "yearly-checkup"],
             report.Cases.Where(c => !c.WithinK).Select(c => c.Id));
         Assert.All(report.Cases, c => Assert.Single(c.Retrieved));
+    }
+
+    [Fact]
+    public void A_retriever_that_returns_fewer_passages_than_the_assistant_asks_for_is_blocked_even_when_every_expected_passage_is_among_them()
+    {
+        var report = RetrievalCheck.Execute(Inputs(new RetrieverBehavior(ReturnAtMost: 2)));
+
+        Assert.Equal(report.Summary.Total, report.Summary.Hits);
+        Assert.Equal(GateOutcome.Block, report.Decision);
+        Assert.Contains(
+            report.Reasons,
+            reason => reason.Contains($"fewer than the {report.K}", StringComparison.Ordinal)
+                && reason.Contains($"{report.Summary.Total} of {report.Summary.Total}", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task What_the_gate_gives_its_model_is_what_the_check_counts_as_retrieved()
+    {
+        // The gate's own run, with its own assistant: the passages its report records for each
+        // answerable case are the ones the retrieval check decided on.
+        var gate = await GateRun.ExecuteAsync(Fixture.Inputs());
+        var check = RetrievalCheck.Execute(Inputs());
+
+        Assert.NotEmpty(check.Cases);
+        foreach (var checkedCase in check.Cases)
+        {
+            var gateCase = Assert.Single(gate.Cases, c => c.Id == checkedCase.Id);
+            Assert.Equal(checkedCase.Retrieved, gateCase.Passages.Select(p => p.Id));
+        }
     }
 
     [Fact]

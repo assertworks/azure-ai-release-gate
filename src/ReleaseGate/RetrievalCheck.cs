@@ -132,6 +132,16 @@ public static class RetrievalCheck
                 $"Hit rate at {k} is {hits}/{cases.Count}, below the required {criterion.MinHitRate * 100:0.#}%."));
         }
 
+        // A short list can still hold the expected passage. The assistant is still getting less than it asks for.
+        var asked = Math.Min(k, corpus.Passages.Count);
+        var shortLists = cases.Count(c => c.Retrieved.Count < asked);
+        if (shortLists > 0)
+        {
+            reasons.Add(string.Create(
+                CultureInfo.InvariantCulture,
+                $"The retriever returned fewer than the {asked} passages the assistant asks for on {shortLists} of {cases.Count} questions."));
+        }
+
         // ISO 8601, UTC, second precision.
         var generated = (inputs.Clock ?? TimeProvider.System).GetUtcNow()
             .ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture);

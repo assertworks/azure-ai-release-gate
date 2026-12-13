@@ -14,7 +14,7 @@ internal sealed record RetrieverBehavior(
     bool RemoveStopWords = true,
     bool WeightByRarity = true,
     bool StrongestFirst = true,
-    bool ReturnAllRequested = true);
+    int? ReturnAtMost = null);
 
 public sealed class LexicalRetriever
 {
@@ -70,7 +70,7 @@ public sealed class LexicalRetriever
             : scored.OrderBy(entry => entry.Score);
         return ranked
             .ThenBy(scored => scored.Passage.Id, StringComparer.Ordinal)
-            .Take(_behavior.ReturnAllRequested ? topK : 1)
+            .Take(Math.Min(topK, _behavior.ReturnAtMost ?? topK))
             .Select(scored => scored.Passage)
             .ToList();
     }

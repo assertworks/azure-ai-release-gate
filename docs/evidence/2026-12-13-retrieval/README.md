@@ -39,6 +39,17 @@ A review of commit `92c6f28f` found that the check read the assistant's number o
 | The retriever returns fewer passages than asked | Command passed 14 of 14 (reviewer's run) | Command blocked, 10 of 14, exit 1 |
 | The assistant stops using the shared retrieval step and asks for one passage | Not tried | Command still passed 14 of 14; the test comparing the check's passages with the assistant's failed |
 
+A second review, of `fc9a44d6`, found nothing blocking and one hole: the gate could build its assistant with a smaller passage count, and the command and all 75 tests still passed. The assistant now has one passage count that no caller can override, a retriever that returns fewer passages than asked is blocked, and a test compares the check's passages with those the gate's own run records. Tried again in scratch copies of that code:
+
+| One-line change | Build | Command | Tests |
+|---|---|---|---|
+| The gate builds its assistant asking for one passage | Does not compile | | |
+| The retriever returns two passages when asked for three | Builds | Blocked, exit 1: every expected passage present, fewer passages than asked on 14 of 14 questions | 8 fail |
+| The assistant stops using the shared retrieval step and asks for one passage | Builds | Passed 14 of 14, exit 0 | 2 fail: the two that compare the check's passages with the gate's and the assistant's |
+| The prompt shows the model one excerpt of the three retrieved | Builds | Passed 14 of 14, exit 0 | 1 fails: the one that reads the message the assistant sends |
+
+The last two rows are the limit: the command alone does not see them. The build-and-test job does.
+
 ## What it does not show
 
 - The six questions were chosen from twenty candidates because they separate the shipped retriever from a defect. The table says the check sees these five defects. It is not an estimate of retrieval quality on questions nobody has written yet.
