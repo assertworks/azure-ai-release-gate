@@ -23,8 +23,8 @@ A judge can also be wrong in one direction. On 2026-12-12 a 12B local judge gave
 
 ## Consequences
 
-- A prompt that makes the assistant refuse everything is blocked, and so is one that makes it invent answers. The second no longer depends on the judge: a test runs the regression against a judge that gives everything full marks, and the gate still blocks.
-- A refusal in other words than the prescribed sentence now fails. The prompt requires that sentence, so this is a real defect, but it means a model that paraphrases will block a good prompt. The live baseline measures how often that happens.
+- A prompt that makes the assistant refuse everything is blocked, and so is one that makes it invent answers. The second no longer depends on the judge: a test runs the regression against a judge that gives everything full marks, and the gate still blocks. On local models the judge scored the four blocked answers 4, 4, 5 and 4 against a pass score of 4, so the first version of these rules would have released the regression ([reports](../evidence/2026-12-12-local-models)).
+- A refusal in other words than the prescribed sentence now fails. The prompt requires that sentence, so this is a real defect, but it means a model that paraphrases will block a good prompt. The live baseline measures how often that happens. It was seen once under the regressed prompt: an answer that invented nothing, said the excerpts were silent and quoted the domestic limit, and failed all the same.
 - The judge alone still decides answers to answerable questions. A judge that is too generous there is not caught by a label; the disagreement count on unanswerable questions is the available warning that the judge is lenient.
 - The judge check only produces data when the assistant answers something it should have refused. A healthy run reports zero checks, which says nothing about the judge.
 - The report is this repository's own JSON, because it must carry the policy, the content hashes and the decision. Its schema version is 2 since the judge check was added. Moving case results to the Microsoft.Extensions.AI.Evaluation reporting store is a later option.

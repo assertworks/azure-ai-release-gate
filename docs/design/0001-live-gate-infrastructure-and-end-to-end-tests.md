@@ -7,7 +7,7 @@ Status: Accepted for building on 2026-12-12. The Terraform configuration, script
 
 A reviewer opens two pull requests on GitHub. The first changes one line of the assistant's prompt; the required check fails and GitHub refuses the merge. The second corrects it; the check passes and it merges. Each run leaves a generated report. No secret is stored anywhere, and anyone with an Azure subscription can stand the whole thing up with one command and remove it with one.
 
-The 33 automated tests already prove the gate's logic against a scripted model. They cannot prove any of the above. This design covers what is missing: the infrastructure, and the tests that show it works end to end.
+The 39 automated tests already prove the gate's logic against a scripted model. They cannot prove any of the above. This design covers what is missing: the infrastructure, and the tests that show it works end to end.
 
 ## Structure
 
