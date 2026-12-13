@@ -1,0 +1,9 @@
+{
+  "provider": "ollama-local",
+  "endpoint": "http://localhost:11434/v1",
+  "answerModel": "gemma4:12b",
+  "judgeModel": "gemma4:12b",
+  "credentialVariable": "OLLAMA_API_KEY",
+  "timeoutSeconds": 120,
+  "reasoningEffort": "none"
+}
