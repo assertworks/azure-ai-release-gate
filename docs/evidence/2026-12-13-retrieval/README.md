@@ -50,6 +50,17 @@ A second review, of `fc9a44d6`, found nothing blocking and one hole: the gate co
 
 The last two rows are the limit: the command alone does not see them. The build-and-test job does.
 
+A third review, of `3b70e70f`, found nothing blocking and four more one-line changes that the command and all 77 tests let through. The two tests that compared passage ids are replaced by one that runs the gate with a model that keeps what it is sent and compares each whole message, and the count rule now requires exactly the distinct passages asked for. Tried again in scratch copies of that code:
+
+| One-line change (my edit; the reviewer's own edits were of the same kind) | At `3b70e70f` (reviewer's run) | Command now | Tests now |
+|---|---|---|---|
+| The prompt cuts each passage's text to 20 characters: `.AppendLine(passage.Text[..20])` | Command passed, 77 tests passed | Passed 14 of 14, exit 0 | 1 fails: the whole-message test |
+| The prompt lists the excerpts in reverse order: `foreach (var passage in passages.Reverse())` | Command passed, 77 tests passed | Passed 14 of 14, exit 0 | 1 fails: the whole-message test |
+| The prompt adds a fourth passage's text with no id: `{retriever.Retrieve(question, 4)[3].Text}` after the excerpts | Command passed, 77 tests passed | Passed 14 of 14, exit 0 | 1 fails: the whole-message test |
+| The retriever returns three passages, one repeated: `.ToList() is { Count: 3 } l ? [l[0], l[1], l[0]] : []` as the retriever's return | Command passed, 77 tests passed | Blocked, exit 1: not exactly 3 distinct passages on 14 of 14 questions | 9 fail |
+
+The first three rows are changes to the prompt, not to retrieval. The retrieval command is not built to see them and still does not; the test is what catches them.
+
 ## What it does not show
 
 - The six questions were chosen from twenty candidates because they separate the shipped retriever from a defect. The table says the check sees these five defects. It is not an estimate of retrieval quality on questions nobody has written yet.

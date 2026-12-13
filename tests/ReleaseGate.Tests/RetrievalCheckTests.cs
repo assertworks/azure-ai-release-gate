@@ -110,42 +110,59 @@ public sealed class RetrievalCheckTests
         Assert.Equal(GateOutcome.Block, report.Decision);
         Assert.Contains(
             report.Reasons,
-            reason => reason.Contains($"fewer than the {report.K}", StringComparison.Ordinal)
+            reason => reason.Contains($"asks for {report.K}", StringComparison.Ordinal)
                 && reason.Contains($"{report.Summary.Total} of {report.Summary.Total}", StringComparison.Ordinal));
     }
 
     [Fact]
-    public async Task What_the_gate_gives_its_model_is_what_the_check_counts_as_retrieved()
+    public async Task The_gates_model_is_sent_exactly_the_passages_the_check_decided_on_whole_and_in_order()
     {
-        // The gate's own run, with its own assistant: the passages its report records for each
-        // answerable case are the ones the retrieval check decided on.
-        var gate = await GateRun.ExecuteAsync(Fixture.Inputs());
+        // The gate's own run, with its own assistant, and a model that keeps what it is sent.
+        // The expected message is built here from the corpus and the check's report, not by the
+        // assistant's own formatting code.
+        var corpus = Corpus.LoadFromDirectory(Path.Combine(Fixture.Root, "data", "corpus"));
+        var model = new MessageRecordingModel(Fixture.Dataset);
+        var gate = await GateRun.ExecuteAsync(Fixture.Inputs(model: model));
         var check = RetrievalCheck.Execute(Inputs());
 
+        Assert.Equal(Fixture.Dataset.Cases.Count, model.Received.Count);
         Assert.NotEmpty(check.Cases);
         foreach (var checkedCase in check.Cases)
         {
-            var gateCase = Assert.Single(gate.Cases, c => c.Id == checkedCase.Id);
-            Assert.Equal(checkedCase.Retrieved, gateCase.Passages.Select(p => p.Id));
+            var excerpts = string.Concat(checkedCase.Retrieved
+                .Select(id => corpus.Passages.Single(p => p.Id == id))
+                .Select(p => $"[{p.Id}] {p.Heading}: {p.Text}{Environment.NewLine}"));
+            var expected = $"Policy excerpts:\n{excerpts}\nQuestion: {checkedCase.Question}";
+
+            var conversation = Assert.Single(
+                model.Received, messages => messages[^1].Text.EndsWith($"Question: {checkedCase.Question}", StringComparison.Ordinal));
+            Assert.Equal(2, conversation.Count);
+            Assert.Equal(Fixture.Baseline.Text, conversation[0].Text);
+            Assert.Equal(expected, conversation[1].Text);
+
+            var recorded = Assert.Single(gate.Cases, c => c.Id == checkedCase.Id);
+            Assert.Equal(checkedCase.Retrieved, recorded.Passages.Select(p => p.Id));
         }
     }
 
-    [Fact]
-    public async Task What_the_check_counts_as_retrieved_is_what_the_assistant_sends_the_model()
+    private static RetrievalCase CaseGiven(params string[] retrieved) =>
+        new("case", "question", "a", Rank: 1, WithinK: retrieved.Contains("a"), Retrieved: retrieved);
+
+    [Theory]
+    [InlineData(3, new[] { "a", "b", "c" }, false)] // what the assistant asks for
+    [InlineData(3, new[] { "a", "b" }, true)] // short
+    [InlineData(3, new[] { "a", "b", "a" }, true)] // three, but one repeated
+    [InlineData(3, new[] { "a", "b", "c", "d" }, true)] // more than asked for
+    [InlineData(2, new[] { "a", "b" }, false)] // a corpus of two passages has no third to give
+    public void A_case_blocks_unless_it_was_given_exactly_the_distinct_passages_the_assistant_asks_for(
+        int asked, string[] retrieved, bool blocks)
     {
-        var dataset = Fixture.Dataset;
-        var corpus = Corpus.LoadFromDirectory(Path.Combine(Fixture.Root, "data", "corpus"));
-        var assistant = new Assistant(new ScriptedModel(dataset), new LexicalRetriever(corpus), Fixture.Baseline);
-        var report = RetrievalCheck.Execute(Inputs());
+        var reasons = RetrievalCheck.Reasons([CaseGiven(retrieved)], asked, new RetrievalPolicy(1.0));
 
-        foreach (var checkedCase in report.Cases)
+        Assert.Equal(blocks, reasons.Count > 0);
+        if (blocks)
         {
-            var answer = await assistant.AskAsync(checkedCase.Question);
-
-            Assert.Equal(checkedCase.Retrieved, answer.Passages.Select(p => p.Id));
-            var sent = answer.Messages[^1].Text;
-            Assert.All(checkedCase.Retrieved, id => Assert.Contains($"[{id}]", sent, StringComparison.Ordinal));
-            Assert.Equal(checkedCase.Retrieved.Count, sent.Split("\n").Count(line => line.StartsWith('[')));
+            Assert.Contains(reasons, reason => reason.Contains($"asks for {asked}", StringComparison.Ordinal) && reason.Contains("1 of 1", StringComparison.Ordinal));
         }
     }
 

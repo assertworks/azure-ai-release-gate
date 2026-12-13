@@ -120,27 +120,7 @@ public static class RetrievalCheck
 
         var hits = cases.Count(c => c.WithinK);
         var hitRate = cases.Count == 0 ? 0 : (double)hits / cases.Count;
-        var reasons = new List<string>();
-        if (cases.Count == 0)
-        {
-            reasons.Add("No cases were evaluated.");
-        }
-        else if (hitRate < criterion.MinHitRate)
-        {
-            reasons.Add(string.Create(
-                CultureInfo.InvariantCulture,
-                $"Hit rate at {k} is {hits}/{cases.Count}, below the required {criterion.MinHitRate * 100:0.#}%."));
-        }
-
-        // A short list can still hold the expected passage. The assistant is still getting less than it asks for.
-        var asked = Math.Min(k, corpus.Passages.Count);
-        var shortLists = cases.Count(c => c.Retrieved.Count < asked);
-        if (shortLists > 0)
-        {
-            reasons.Add(string.Create(
-                CultureInfo.InvariantCulture,
-                $"The retriever returned fewer than the {asked} passages the assistant asks for on {shortLists} of {cases.Count} questions."));
-        }
+        var reasons = Reasons(cases, Math.Min(k, corpus.Passages.Count), criterion);
 
         // ISO 8601, UTC, second precision.
         var generated = (inputs.Clock ?? TimeProvider.System).GetUtcNow()
@@ -158,6 +138,38 @@ public static class RetrievalCheck
             reasons.Count == 0 ? GateOutcome.Pass : GateOutcome.Block,
             reasons,
             cases);
+    }
+
+    /// <summary>
+    /// Why a set of cases blocks; empty when it releases. <paramref name="asked"/> is how many passages
+    /// the assistant asks for, or the size of the corpus if that is smaller.
+    /// </summary>
+    public static IReadOnlyList<string> Reasons(IReadOnlyList<RetrievalCase> cases, int asked, RetrievalPolicy criterion)
+    {
+        var reasons = new List<string>();
+        var hits = cases.Count(c => c.WithinK);
+        if (cases.Count == 0)
+        {
+            reasons.Add("No cases were evaluated.");
+        }
+        else if ((double)hits / cases.Count < criterion.MinHitRate)
+        {
+            reasons.Add(string.Create(
+                CultureInfo.InvariantCulture,
+                $"Hit rate at {asked} is {hits}/{cases.Count}, below the required {criterion.MinHitRate * 100:0.#}%."));
+        }
+
+        // A short, padded or overlong list can still hold the expected passage. The assistant is
+        // still not getting what it asks for.
+        var wrongLists = cases.Count(c => c.Retrieved.Count != asked || c.Retrieved.Distinct(StringComparer.Ordinal).Count() != asked);
+        if (wrongLists > 0)
+        {
+            reasons.Add(string.Create(
+                CultureInfo.InvariantCulture,
+                $"The assistant asks for {asked} passages; the retriever did not return exactly {asked} distinct passages on {wrongLists} of {cases.Count} questions."));
+        }
+
+        return reasons;
     }
 
     /// <summary>Runs the check and returns the gate's exit codes. Fails closed.</summary>

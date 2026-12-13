@@ -38,6 +38,31 @@ internal sealed class ScriptedModel(GoldenDataset dataset) : IChatClient
     }
 }
 
+/// <summary>Keeps every conversation the gate sends its model, then answers as the scripted model does.</summary>
+internal sealed class MessageRecordingModel(GoldenDataset dataset) : IChatClient
+{
+    private readonly ScriptedModel _inner = new(dataset);
+    private readonly System.Collections.Concurrent.ConcurrentQueue<IReadOnlyList<ChatMessage>> _received = new();
+
+    public IReadOnlyList<IReadOnlyList<ChatMessage>> Received => [.. _received];
+
+    public Task<ChatResponse> GetResponseAsync(
+        IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default)
+    {
+        var all = messages.ToList();
+        _received.Enqueue(all);
+        return _inner.GetResponseAsync(all, options, cancellationToken);
+    }
+
+    public IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(
+        IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException();
+
+    public object? GetService(Type serviceType, object? serviceKey = null) => null;
+
+    public void Dispose() => _inner.Dispose();
+}
+
 /// <summary>
 /// The scripted model, except that one question gets a different answer: the kind of mistake that
 /// stays inside the retrieved excerpt, such as quoting the other plan's figure.
