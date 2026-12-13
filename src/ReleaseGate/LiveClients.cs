@@ -36,7 +36,41 @@ public static class LiveClients
             client = model => new ChatClient(model, key, options).AsIChatClient();
         }
 
-        return (client(provider.AnswerModel), client(provider.JudgeModel));
+        return (
+            WithReasoningEffort(client(provider.AnswerModel), provider.ReasoningEffort),
+            WithReasoningEffort(client(provider.JudgeModel), provider.ReasoningEffort));
+    }
+
+    /// <summary>
+    /// Sends the configured reasoning effort with every request. A model that reasons before it
+    /// answers can spend the whole request doing so; with nothing configured the deployment decides.
+    /// </summary>
+    public static IChatClient WithReasoningEffort(IChatClient client, string? effort) => effort switch
+    {
+        null => client,
+        "none" => new ReasoningEffortClient(client, ReasoningEffort.None),
+        "low" => new ReasoningEffortClient(client, ReasoningEffort.Low),
+        "medium" => new ReasoningEffortClient(client, ReasoningEffort.Medium),
+        "high" => new ReasoningEffortClient(client, ReasoningEffort.High),
+        _ => throw new ArgumentOutOfRangeException(nameof(effort), effort, "Unknown reasoning effort."),
+    };
+
+    private sealed class ReasoningEffortClient(IChatClient inner, ReasoningEffort effort) : DelegatingChatClient(inner)
+    {
+        public override Task<ChatResponse> GetResponseAsync(
+            IEnumerable<Microsoft.Extensions.AI.ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default) =>
+            base.GetResponseAsync(messages, With(options), cancellationToken);
+
+        public override IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(
+            IEnumerable<Microsoft.Extensions.AI.ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default) =>
+            base.GetStreamingResponseAsync(messages, With(options), cancellationToken);
+
+        private ChatOptions With(ChatOptions? options)
+        {
+            var copy = options?.Clone() ?? new ChatOptions();
+            copy.Reasoning = new ReasoningOptions { Effort = effort };
+            return copy;
+        }
     }
 
     private static string Required(Func<string, string?> environment, string variable)

@@ -75,6 +75,29 @@ internal sealed class LenientScorer : IGroundednessScorer
         Task.FromResult(new GroundednessScore(5, "lenient-judge", "The answer reflects the source material."));
 }
 
+/// <summary>Records the options of every request it receives.</summary>
+internal sealed class OptionsRecordingClient : IChatClient
+{
+    public List<ChatOptions?> Seen { get; } = [];
+
+    public Task<ChatResponse> GetResponseAsync(
+        IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default)
+    {
+        Seen.Add(options);
+        return Task.FromResult(new ChatResponse(new ChatMessage(ChatRole.Assistant, "ok")));
+    }
+
+    public IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(
+        IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException();
+
+    public object? GetService(Type serviceType, object? serviceKey = null) => null;
+
+    public void Dispose()
+    {
+    }
+}
+
 internal sealed class ThrowingScorer : IGroundednessScorer
 {
     public Task<GroundednessScore> ScoreAsync(AssistantAnswer answer, CancellationToken cancellationToken = default) =>

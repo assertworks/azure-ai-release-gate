@@ -79,8 +79,12 @@ public sealed record ProviderSettings(
     string? EndpointVariable = null,
     string? CredentialVariable = null,
     string TokenScope = "https://ai.azure.com/.default",
-    int TimeoutSeconds = 100)
+    int TimeoutSeconds = 100,
+    string? ReasoningEffort = null)
 {
+    /// <summary>Accepted values of reasoningEffort. Unset leaves the choice to the deployment.</summary>
+    public static readonly IReadOnlyList<string> ReasoningEfforts = ["none", "low", "medium", "high"];
+
     /// <summary>Sign in as a Microsoft Entra identity: no stored key.</summary>
     public const string EntraAuth = "entra";
 
@@ -105,6 +109,11 @@ public sealed record ProviderSettings(
         if (settings.Auth == ApiKeyAuth && string.IsNullOrWhiteSpace(settings.CredentialVariable))
         {
             throw new InvalidDataException($"{path}: auth '{ApiKeyAuth}' needs credentialVariable.");
+        }
+
+        if (settings.ReasoningEffort is not null && !ReasoningEfforts.Contains(settings.ReasoningEffort))
+        {
+            throw new InvalidDataException($"{path}: reasoningEffort must be one of {string.Join(", ", ReasoningEfforts)}.");
         }
 
         return settings;

@@ -1,3 +1,4 @@
+using Microsoft.Extensions.AI;
 using PolicyAssistant;
 
 namespace ReleaseGate.Tests;
@@ -111,6 +112,57 @@ public sealed class ProviderSettingsTests
         File.WriteAllText(path, json);
 
         Assert.Equal(expected, ProviderSettings.Load(path).TimeoutSeconds);
+    }
+
+    private static ProviderSettings Loaded(string json)
+    {
+        var path = Path.Combine(Directory.CreateTempSubdirectory("provider-").FullName, "provider.json");
+        File.WriteAllText(path, json);
+        return ProviderSettings.Load(path);
+    }
+
+    [Fact]
+    public void Reasoning_effort_is_left_to_the_deployment_unless_it_is_set()
+    {
+        Assert.Null(Loaded("""{"provider":"p","endpoint":"https://example.test/v1","answerModel":"a","judgeModel":"j","credentialVariable":"KEY"}""").ReasoningEffort);
+        Assert.Null(ProviderSettings.Load(Path.Combine(Fixture.Root, "gate", "provider.json")).ReasoningEffort);
+    }
+
+    [Fact]
+    public void An_unknown_reasoning_effort_is_refused()
+    {
+        var error = Assert.Throws<InvalidDataException>(() =>
+            Loaded("""{"provider":"p","endpoint":"https://example.test/v1","answerModel":"a","judgeModel":"j","credentialVariable":"KEY","reasoningEffort":"maximum"}"""));
+        Assert.Contains("reasoningEffort", error.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("none", ReasoningEffort.None)]
+    [InlineData("low", ReasoningEffort.Low)]
+    [InlineData("high", ReasoningEffort.High)]
+    public async Task A_set_reasoning_effort_is_sent_with_every_request(string configured, ReasoningEffort expected)
+    {
+        var inner = new OptionsRecordingClient();
+        var client = LiveClients.WithReasoningEffort(inner, configured);
+
+        await client.GetResponseAsync("question", new ChatOptions { Temperature = 0 });
+        await client.GetResponseAsync("question");
+
+        Assert.Equal(2, inner.Seen.Count);
+        Assert.All(inner.Seen, options => Assert.Equal(expected, options!.Reasoning!.Effort));
+        Assert.Equal(0, inner.Seen[0]!.Temperature);
+    }
+
+    [Fact]
+    public async Task With_no_reasoning_effort_set_requests_pass_through_untouched()
+    {
+        var inner = new OptionsRecordingClient();
+        var client = LiveClients.WithReasoningEffort(inner, null);
+
+        await client.GetResponseAsync("question", new ChatOptions { Temperature = 0 });
+
+        Assert.Same(inner, client);
+        Assert.Null(inner.Seen[0]!.Reasoning);
     }
 }
 
