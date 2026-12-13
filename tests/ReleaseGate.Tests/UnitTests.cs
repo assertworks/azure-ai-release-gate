@@ -305,10 +305,21 @@ public sealed class WorkflowTests
         Assert.Contains("    name: retrieval check", job);
         Assert.Contains("-- retrieval --out artifacts/retrieval", text, StringComparison.Ordinal);
         Assert.Contains("GATE_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}", text, StringComparison.Ordinal);
-        foreach (var forbidden in new[] { "environment:", "id-token", "vars.", "secrets.", "azure/login", "AZURE_" })
+        foreach (var forbidden in new[] { "environment:", "permissions:", "id-token" })
         {
-            Assert.DoesNotContain(forbidden, text, StringComparison.Ordinal);
+            Assert.DoesNotContain(forbidden, text, StringComparison.OrdinalIgnoreCase);
         }
+
+        // An allowlist, not a list of things to avoid: the job may read one value from the
+        // workflow context, the commit id, and may run three actions. Anything else fails here.
+        var expressions = System.Text.RegularExpressions.Regex.Matches(text, @"\$\{\{.*?\}\}").Select(match => match.Value);
+        Assert.Equal(["${{ github.event.pull_request.head.sha || github.sha }}"], expressions);
+
+        var actions = job
+            .Select(line => line.Trim())
+            .Where(line => line.StartsWith("uses:", StringComparison.Ordinal) || line.StartsWith("- uses:", StringComparison.Ordinal))
+            .Select(line => line[(line.IndexOf("uses:", StringComparison.Ordinal) + "uses:".Length)..].Trim().Split('@')[0]);
+        Assert.Equal(["actions/checkout", "actions/setup-dotnet", "actions/upload-artifact"], actions);
     }
 
     [Fact]
