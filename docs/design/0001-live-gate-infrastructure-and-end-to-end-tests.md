@@ -133,6 +133,14 @@ The README links P2 and P3. Those two pull requests are the deliverable a recrui
 | A pull request that weakens the gate itself (dataset, policy, workflow) | Out of scope for this outcome; it needs review ownership rules, which is a later outcome |
 | Private networking | GitHub-hosted runners have no fixed address; the enterprise form is a private endpoint with self-hosted runners |
 
+## Prerequisites
+
+| Need | Why |
+|---|---|
+| An Azure subscription on pay-as-you-go, not a free trial | Free-trial subscriptions are reported to start with no model quota, so a deployment fails with a quota error even with credit remaining ([Microsoft Q&A](https://learn.microsoft.com/en-us/answers/questions/5907451/free-trials-get-200-but-have-a-0-quota-limit-on-ll)). Quota is read from the subscription before a model is chosen |
+| Rights to create a resource group and assign a role in it | The template creates A1 to A10 |
+| Admin rights on the GitHub repository | Variables and the ruleset |
+
 ## Order of work
 
 1. Write `infra/verify.sh` and observe it fail. Write the template. Review the `what-if` output. Provision. Observe `verify.sh` pass.
