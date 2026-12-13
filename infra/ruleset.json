@@ -33,16 +33,20 @@
         "strict_required_status_checks_policy": true,
         "required_status_checks": [
           {
-            "context": "build and test"
+            "context": "build and test",
+            "integration_id": 15368
           },
           {
-            "context": "infrastructure tests"
+            "context": "infrastructure tests",
+            "integration_id": 15368
           },
           {
-            "context": "release gate"
+            "context": "release gate",
+            "integration_id": 15368
           },
           {
-            "context": "secret scan"
+            "context": "secret scan",
+            "integration_id": 15368
           }
         ]
       }

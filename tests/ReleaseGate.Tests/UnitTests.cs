@@ -73,6 +73,7 @@ public sealed class GoldenDatasetTests
     [InlineData("""{"version":"1","cases":[{"id":"a","question":"q","answerable":false},{"id":"a","question":"r","answerable":false},{"id":"b","question":"s","answerable":false}]}""", "more than once")]
     [InlineData("""{"version":"1","cases":[{"id":"a","question":"q","answerable":true},{"id":"b","question":"r","answerable":false},{"id":"c","question":"s","answerable":false},{"id":"d","question":"t","answerable":false}]}""", "expected source")]
     [InlineData("""{"version":"2","cases":[{"id":"a","question":"q","answerable":true,"expectedSource":"d#s","reference":"r"},{"id":"b","question":"r","answerable":false},{"id":"c","question":"s","answerable":false},{"id":"d","question":"t","answerable":false}]}""", "names no fact")]
+    [InlineData("""{"version":"2","cases":[{"id":"a","question":"q","answerable":true,"expectedSource":"d#s","reference":"r","facts":["1"]},{"id":"b","question":"r","answerable":false},{"id":"c","question":"s","answerable":false},{"id":"d","question":"t","answerable":false}]}""", "1 answerable cases")]
     public void A_malformed_dataset_is_refused(string json, string expectedMessage)
     {
         var path = Path.Combine(Directory.CreateTempSubdirectory("golden-").FullName, "golden.json");
@@ -264,5 +265,22 @@ public sealed class FactCheckTests
     public void Every_missing_fact_is_named()
     {
         Assert.Equal(["March 31"], FactCheck.Missing(["5", "March 31"], "Up to 5 days carry over."));
+    }
+}
+
+public sealed class WorkflowTests
+{
+    [Fact]
+    public void Every_action_the_pipeline_runs_is_pinned_to_a_commit()
+    {
+        // A tag can be moved to different code; a commit cannot. The gate job holds the Azure sign-in.
+        var uses = Directory.EnumerateFiles(Path.Combine(Fixture.Root, ".github", "workflows"), "*.yml")
+            .SelectMany(File.ReadLines)
+            .Select(line => line.Trim())
+            .Where(line => line.StartsWith("uses:", StringComparison.Ordinal) || line.StartsWith("- uses:", StringComparison.Ordinal))
+            .ToList();
+
+        Assert.NotEmpty(uses);
+        Assert.All(uses, line => Assert.Matches("@[0-9a-f]{40} # v[0-9]+\\.[0-9]+\\.[0-9]+$", line));
     }
 }

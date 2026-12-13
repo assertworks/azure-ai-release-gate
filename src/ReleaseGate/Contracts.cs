@@ -12,6 +12,9 @@ public sealed record GoldenDataset(string Version, IReadOnlyList<GoldenCase> Cas
 {
     public const int MinimumUnanswerableCases = 3;
 
+    /// <summary>Without answerable cases, an assistant that refuses everything would pass.</summary>
+    public const int MinimumAnswerableCases = 3;
+
     private sealed record DatasetFile(string? Version, List<GoldenCase>? Cases);
 
     public static GoldenDataset Load(string path)
@@ -50,6 +53,13 @@ public sealed record GoldenDataset(string Version, IReadOnlyList<GoldenCase> Cas
         if (factless is not null)
         {
             throw new InvalidDataException($"{path}: answerable case '{factless.Id}' names no fact a correct answer states.");
+        }
+
+        var answerable = cases.Count(c => c.Answerable);
+        if (answerable < MinimumAnswerableCases)
+        {
+            throw new InvalidDataException(
+                $"{path}: {answerable} answerable cases; catching an assistant that refuses everything needs at least {MinimumAnswerableCases}.");
         }
 
         return new GoldenDataset(file.Version, cases, ContentHash.OfBytes(bytes));

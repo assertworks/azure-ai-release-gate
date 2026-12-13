@@ -192,6 +192,33 @@ public sealed class GateAcceptanceTests
     }
 
     [Fact]
+    public async Task A_golden_case_that_names_a_passage_the_corpus_does_not_have_is_not_evaluated()
+    {
+        // A copy of the repository's inputs in which one answerable case points at a passage that does not exist.
+        var root = Directory.CreateTempSubdirectory("gate-root-").FullName;
+        foreach (var folder in new[] { "data", "prompts", "gate" })
+        {
+            foreach (var file in Directory.EnumerateFiles(Path.Combine(Fixture.Root, folder), "*", SearchOption.AllDirectories))
+            {
+                var target = Path.Combine(root, Path.GetRelativePath(Fixture.Root, file));
+                Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+                File.Copy(file, target);
+            }
+        }
+
+        var datasetPath = Path.Combine(root, "data", "golden", "golden-v2.json");
+        File.WriteAllText(datasetPath, File.ReadAllText(datasetPath).Replace("pto-policy#accrual", "pto-policy#no-such-section", StringComparison.Ordinal));
+        var output = Path.Combine(root, "out");
+        var log = new StringWriter();
+
+        var exit = await GateCli.RunAsync(() => Fixture.Inputs() with { RepoRoot = root }, output, log);
+
+        Assert.Equal(GateCli.NotEvaluated, exit);
+        Assert.Contains("pto-policy#no-such-section", log.ToString(), StringComparison.Ordinal);
+        Assert.False(File.Exists(Path.Combine(output, EvidenceReport.JsonFileName)));
+    }
+
+    [Fact]
     public async Task The_command_logs_each_case_as_it_finishes()
     {
         var directory = Directory.CreateTempSubdirectory("gate-progress-").FullName;

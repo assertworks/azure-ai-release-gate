@@ -122,7 +122,17 @@ public static class GateRun
         var dataset = GoldenDataset.Load(Path.Combine(inputs.RepoRoot, "data", "golden", "golden-v2.json"));
         var policy = inputs.PolicyOverride ?? GatePolicy.Load(Path.Combine(inputs.RepoRoot, "gate", "policy.json"));
         var prompt = inputs.PromptOverride ?? SystemPrompt.Load(Path.Combine(inputs.RepoRoot, "prompts", "answer.system.md"));
-        var retriever = new LexicalRetriever(Corpus.LoadFromDirectory(Path.Combine(inputs.RepoRoot, "data", "corpus")));
+        var corpus = Corpus.LoadFromDirectory(Path.Combine(inputs.RepoRoot, "data", "corpus"));
+        var retriever = new LexicalRetriever(corpus);
+
+        // A golden case that points at a passage the corpus does not have is a broken label, not a model failure.
+        var known = corpus.Passages.Select(p => p.Id).ToHashSet(StringComparer.Ordinal);
+        var orphan = dataset.Cases.FirstOrDefault(c => c.Answerable && !known.Contains(c.ExpectedSource!));
+        if (orphan is not null)
+        {
+            throw new InvalidDataException(
+                $"golden case '{orphan.Id}' expects passage '{orphan.ExpectedSource}', which the corpus does not contain.");
+        }
 
         var runner = new EvaluationRunner(new Assistant(inputs.AnswerClient, retriever, prompt), inputs.Scorer);
         var results = await runner.RunAsync(dataset, policy, inputs.OnCase, cancellationToken);
