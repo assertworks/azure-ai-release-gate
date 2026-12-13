@@ -37,6 +37,11 @@ mock_provider "github" {
       id = "4242"
     }
   }
+  mock_data "github_repository" {
+    defaults = {
+      visibility = "public"
+    }
+  }
 }
 
 variables {
@@ -116,6 +121,21 @@ run "no_run_reaches_azure_without_an_approval" { # A8
     condition     = strcontains(file("${path.module}/../.github/workflows/gate.yml"), "environment: ${github_repository_environment.gate.environment}")
     error_message = "The workflow's gate job must run in the environment the credential trusts."
   }
+}
+
+run "a_private_repository_gets_no_azure_trust" { # A7, A8
+  # GitHub offers required reviewers only on public repositories for Free, Pro and Team plans,
+  # so on a private repository the approval in front of the sign-in would not exist.
+  command = plan
+
+  override_data {
+    target = data.github_repository.gate
+    values = {
+      visibility = "private"
+    }
+  }
+
+  expect_failures = [azurerm_federated_identity_credential.gate_environment]
 }
 
 run "a_named_approver_replaces_the_owner" { # A8

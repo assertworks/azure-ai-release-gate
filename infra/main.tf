@@ -92,6 +92,20 @@ resource "azurerm_federated_identity_credential" "gate_environment" {
   issuer                    = "https://token.actions.githubusercontent.com"
   subject                   = "repo:${var.repository}:environment:${github_repository_environment.gate.environment}"
   audience                  = ["api://AzureADTokenExchange"]
+
+  lifecycle {
+    # GitHub offers required reviewers only on public repositories for Free, Pro and Team plans.
+    # On a private repository the environment would exist with no approval in front of it.
+    # https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments
+    precondition {
+      condition     = data.github_repository.gate.visibility == "public"
+      error_message = "The repository is not public, so its release-gate environment cannot require an approval. Make it public before creating the Azure trust."
+    }
+  }
+}
+
+data "github_repository" "gate" {
+  full_name = var.repository
 }
 
 data "github_user" "approver" {

@@ -93,7 +93,7 @@ Each test has a failing state that is observed before the passing one. A test th
 
 Mocked providers stand in for Azure and GitHub, so these run anywhere and create nothing. They prove the configuration, not the cloud: Layer 1 repeats the important ones against the live environment.
 
-Red state, observed 2026-12-12: with no resources defined, 0 passed. With the configuration written, 12 of 12 pass. Five deliberate faults each turned one test red: key access on, the judge allowed to upgrade itself, any pull request allowed to sign in, administrators allowed to skip the approval, and the gate job moved out of the environment. The tests check the resources they name; a credential added under a new name would not be noticed here, which is why I6 counts the live credentials.
+Red state, observed 2026-12-12: with no resources defined, 0 passed. With the configuration written, 13 of 13 pass. Five deliberate faults each turned one test red: key access on, the judge allowed to upgrade itself, any pull request allowed to sign in, administrators allowed to skip the approval, and the gate job moved out of the environment. A sixth test plans against a private repository and passes only because the plan is refused. The tests check the resources they name; a credential added under a new name would not be noticed here, which is why I6 counts the live credentials.
 
 | Test | Proves |
 |---|---|
@@ -109,7 +109,7 @@ Red state, observed 2026-12-12: with no resources defined, 0 passed. With the co
 
 `infra/verify.sh` reads the control plane with `az` and `gh`. I2, I3 and I7 call the service, so they are .NET tests beside the live gate tests.
 
-Red state, observed 2026-12-12 before provisioning: `verify.sh` reports every check failed (8 of 8 since I11 was added); the three .NET checks fail when switched on.
+Red state, observed 2026-12-12 before provisioning: `verify.sh` reports every check failed (9 of 9 since I11 and I12 were added); the three .NET checks fail when switched on.
 
 | # | Check | Passes when |
 |---|---|---|
@@ -124,6 +124,7 @@ Red state, observed 2026-12-12 before provisioning: `verify.sh` reports every ch
 | I9 | `main` cannot be merged past a failed check | The rules on `main` require a pull request and all four checks |
 | I10 | The live environment is exactly what the configuration describes | `terraform plan -detailed-exitcode` exits 0 |
 | I11 | No run reaches Azure without the approver | The `release-gate` environment has a required reviewer and administrators cannot bypass it |
+| I12 | The repository is public | Its visibility reads `public`. GitHub offers required reviewers only on public repositories for Free, Pro and Team plans, so I11 means nothing on a private one; the Terraform refuses to create the Azure trust until this holds |
 
 ### Layer 2: the gate decides correctly against a real model (`tests/ReleaseGate.Tests/Live`, local sign-in)
 

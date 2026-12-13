@@ -129,6 +129,15 @@ else
   fail I11 "$title" "the environment could not be read, has no required reviewer, or lets administrators bypass it"
 fi
 
+# I12: the approval in I11 exists only on a public repository.
+title="the repository is public, so its environment can require an approval"
+visibility="$(gh api "repos/$REPO" --jq '.visibility' 2>/dev/null)"
+if [ "$visibility" = "public" ]; then
+  pass I12 "$title"
+else
+  fail I12 "$title" "visibility is '${visibility:-unreadable}'"
+fi
+
 # I10: the live environment is exactly what the configuration describes.
 title="applying the configuration again would change nothing"
 if ! present "$account"; then

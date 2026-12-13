@@ -38,7 +38,7 @@ The gate signs in to Azure OpenAI as your identity; no key is stored. It expects
 | Claim | State |
 |---|---|
 | Gate logic, evidence report and exit codes | Verified by 58 automated tests |
-| Infrastructure (Terraform) | 12 of 12 design tests pass against mocked providers. Never planned or applied against a subscription; the live checks fail as expected with nothing provisioned |
+| Infrastructure (Terraform) | 13 of 13 design tests pass against mocked providers. Never planned or applied against a subscription; the live checks fail as expected with nothing provisioned |
 | Live evaluation against a model | Run end to end on local open-weight models: the baseline prompt was released (12 of 12, exit 0) and the one-line regression was blocked (8 of 12, exit 1). The judge scored the blocked answers at or above the pass score, so the golden labels are what blocked them ([reports](docs/evidence/2026-12-12-local-models)). Not yet run on Azure OpenAI, and never in the pipeline |
 | Pipeline blocks a regressed prompt and releases the fix | Not yet run |
 | Same commit, same decision, five runs out of five | Not yet measured |
