@@ -1,7 +1,7 @@
 # 3. Azure OpenAI with a federated identity as the gate's model provider
 
 Date: 2026-12-12
-Status: Accepted. Not yet exercised against a live Azure resource.
+Status: Accepted. Exercised on 2026-12-14 from a developer machine signed in with `az login` ([reports](../evidence/2026-12-14-azure-openai/README.md)). The pipeline's federated sign-in has not been exercised.
 
 ## Context
 
@@ -31,5 +31,5 @@ The gate depends only on `IChatClient` and an OpenAI-compatible endpoint, so `ga
 - A pull request from a fork gets no identity token, so the gate exits 2 and blocks it. A maintainer reruns it from a branch in the repository.
 - A branch in the repository can change the workflow and spend inference on the resource. The identity's role limits the exposure to that.
 - Each run is billed inference on the resource. The cost per run has not been measured.
-- The pass score and pass rate in `gate/policy.json` stay placeholders until a baseline and its run-to-run spread are measured on the judge deployment.
+- The pass score and pass rate in `gate/policy.json` stay placeholders until a baseline and its run-to-run spread are measured on the judge deployment. The first two runs on the judge deployment scored one unsupported claim 3 and then 4, on either side of the pass score, and the prompt as shipped was blocked.
 - The report records the deployment names. Recording the underlying model version the service reports is still to do.
