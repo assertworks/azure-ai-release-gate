@@ -58,7 +58,7 @@ A refused case shows 5 because the refusal rule scores it, not the judge.
 
 - **The decision moved: 3 of 5 runs blocked and 2 released.** The criterion "same commit, same decision, five runs out of five" is not met.
 - **17 of 18 cases gave the same score in all five runs.** The one that moved is `desk-and-chair`.
-- **The answer did not move; the judge did.** In 4 of the 5 runs the answer to that case was word for word the same, and the judge scored that one text 3, 3, 3, 4. In every run the answer added a use for the stipend that the excerpt does not state, and in every run the judge's reason named that addition.
+- **The judge moved on one text, and the answer moved once.** In runs 1, 2, 3 and 5 the answer to that case was word for word the same, and the judge scored that one text 3, 3, 4 and 3: run 3 was released on the judge's score alone. In run 4 the answer was worded differently ("which could be used for a desk and chair") and the judge scored it 4, so that release cannot be put down to the judge alone. In every run the answer added a use for the stipend that the excerpt does not state, and in every run the judge's reason named that addition.
 - Counting the first baseline run above, the prompt as shipped was released in 2 of 6 runs on Azure OpenAI.
 
 What this does not settle: whether to change the prompt, the golden case or the pass score. None has been changed. Five runs is a small sample, from one hour of one day.

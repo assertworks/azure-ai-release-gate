@@ -58,7 +58,7 @@ All data in this repository is synthetic. Contoso is a fictitious company.
 
 ## Known limits
 
-Found by two independent reviews on 2026-12-12 and not yet fixed.
+Not yet fixed. The judge's unstable score was measured on 2026-12-14; the others were found by two independent reviews on 2026-12-12.
 
 | Limit | Consequence |
 |---|---|
