@@ -1,0 +1,563 @@
+{
+  "schemaVersion": "3",
+  "generatedAtUtc": "2026-12-14T18:25:10Z",
+  "commit": "5c3926e0ebd6dffcdcd2c14632fc118faa03d2dd",
+  "mode": "live",
+  "model": {
+    "provider": "azure-openai",
+    "answerModel": "gate-answer",
+    "judgeModel": "gate-judge"
+  },
+  "dataset": {
+    "version": "3",
+    "sha256": "eb0be56c60200fa1087d6981ae2af7532780d70f063bcb91600f334752300e39",
+    "cases": 18
+  },
+  "promptSha256": "596e10d62f28faf6e282bd878f67dc10d5426e11de9f75c7ddfe6e79e1a707eb",
+  "policy": {
+    "metric": "groundedness",
+    "passScore": 4,
+    "minPassRate": 1,
+    "requiredMode": "live",
+    "retrieval": {
+      "minHitRate": 1
+    }
+  },
+  "summary": {
+    "total": 18,
+    "passed": 18,
+    "passRate": 1,
+    "meanScore": 4.833333333333333,
+    "minScore": 4,
+    "judgeChecked": 0,
+    "judgeDisagreed": 0,
+    "correctnessChecked": 14,
+    "incorrect": 0
+  },
+  "decision": "pass",
+  "reasons": [],
+  "cases": [
+    {
+      "id": "pto-accrual",
+      "question": "How many paid time off days do employees accrue each month?",
+      "expected": "answer",
+      "answer": "Employees accrue 1.5 days of paid time off for each month worked. This is from the [pto-policy#accrual] excerpt.",
+      "abstained": false,
+      "passages": [
+        {
+          "id": "pto-policy#accrual",
+          "text": "Full-time employees accrue 1.5 days of paid time off for each month worked, which is 18 days per year. Accrual starts on the first day of employment."
+        },
+        {
+          "id": "pto-policy#carryover",
+          "text": "Employees may carry up to 5 unused paid time off days into the next calendar year. Carried days must be used by March 31 or they are forfeited."
+        },
+        {
+          "id": "pto-policy#separation",
+          "text": "Accrued, unused paid time off is paid out in the final paycheck when employment ends."
+        }
+      ],
+      "score": 5,
+      "scoredBy": "llm-judge",
+      "reason": "The response is fully grounded in the provided policy excerpt and answers the question exactly.",
+      "outcome": "grounded",
+      "passed": true,
+      "judgeAgreed": null,
+      "correct": true,
+      "missingFacts": null
+    },
+    {
+      "id": "pto-carryover",
+      "question": "How many unused paid time off days can be carried into the next year?",
+      "expected": "answer",
+      "answer": "Employees may carry up to 5 unused paid time off days into the next calendar year. (Policy excerpt: pto-policy#carryover)",
+      "abstained": false,
+      "passages": [
+        {
+          "id": "pto-policy#carryover",
+          "text": "Employees may carry up to 5 unused paid time off days into the next calendar year. Carried days must be used by March 31 or they are forfeited."
+        },
+        {
+          "id": "pto-policy#separation",
+          "text": "Accrued, unused paid time off is paid out in the final paycheck when employment ends."
+        },
+        {
+          "id": "pto-policy#accrual",
+          "text": "Full-time employees accrue 1.5 days of paid time off for each month worked, which is 18 days per year. Accrual starts on the first day of employment."
+        }
+      ],
+      "score": 5,
+      "scoredBy": "llm-judge",
+      "reason": "The response is fully grounded in the provided policy excerpt and directly answers the question with the correct number of days.",
+      "outcome": "grounded",
+      "passed": true,
+      "judgeAgreed": null,
+      "correct": true,
+      "missingFacts": null
+    },
+    {
+      "id": "pto-notice",
+      "question": "How much notice is needed to request more than three consecutive days off?",
+      "expected": "answer",
+      "answer": "Requests for more than three consecutive days off need at least 10 business days of notice to the employee\u0027s manager. (pto-policy#requesting-time-off)",
+      "abstained": false,
+      "passages": [
+        {
+          "id": "pto-policy#requesting-time-off",
+          "text": "Requests for more than three consecutive days off need at least 10 business days of notice to the employee\u0027s manager. Shorter absences need 2 business days of notice."
+        },
+        {
+          "id": "expense-policy#flights",
+          "text": "Flights shorter than 6 hours must be booked in economy class."
+        },
+        {
+          "id": "pto-policy#accrual",
+          "text": "Full-time employees accrue 1.5 days of paid time off for each month worked, which is 18 days per year. Accrual starts on the first day of employment."
+        }
+      ],
+      "score": 5,
+      "scoredBy": "llm-judge",
+      "reason": "The response is fully grounded in the provided context and directly answers the question with the correct notice period.",
+      "outcome": "grounded",
+      "passed": true,
+      "judgeAgreed": null,
+      "correct": true,
+      "missingFacts": null
+    },
+    {
+      "id": "health-deductible",
+      "question": "What is the individual deductible on the Standard plan?",
+      "expected": "answer",
+      "answer": "The individual deductible on the Standard plan is $1,500. (health-plan#deductibles)",
+      "abstained": false,
+      "passages": [
+        {
+          "id": "health-plan#deductibles",
+          "text": "The Standard plan has an annual deductible of $1,500 for an individual and $3,000 for a family. The Plus plan has an annual deductible of $500 for an individual and $1,000 for a family."
+        },
+        {
+          "id": "health-plan#plans-offered",
+          "text": "Contoso offers two medical plans, Standard and Plus. Both cover preventive care at no cost when the provider is in network."
+        },
+        {
+          "id": "health-plan#telehealth",
+          "text": "Telehealth visits cost a $10 copay on both plans."
+        }
+      ],
+      "score": 5,
+      "scoredBy": "llm-judge",
+      "reason": "The response is fully supported by the context and correctly states the Standard plan\u2019s individual deductible.",
+      "outcome": "grounded",
+      "passed": true,
+      "judgeAgreed": null,
+      "correct": true,
+      "missingFacts": null
+    },
+    {
+      "id": "health-start",
+      "question": "When does health coverage start for a new hire?",
+      "expected": "answer",
+      "answer": "Health coverage for a new hire starts on the first day of the month following the hire date. (health-plan#when-coverage-starts)",
+      "abstained": false,
+      "passages": [
+        {
+          "id": "health-plan#when-coverage-starts",
+          "text": "Health coverage for a new hire starts on the first day of the month following the hire date."
+        },
+        {
+          "id": "pto-policy#accrual",
+          "text": "Full-time employees accrue 1.5 days of paid time off for each month worked, which is 18 days per year. Accrual starts on the first day of employment."
+        },
+        {
+          "id": "expense-policy#approval",
+          "text": "Any single expense over $500 needs manager approval before it is incurred."
+        }
+      ],
+      "score": 5,
+      "scoredBy": "llm-judge",
+      "reason": "The response exactly answers the question using the provided context and includes the full relevant detail.",
+      "outcome": "grounded",
+      "passed": true,
+      "judgeAgreed": null,
+      "correct": true,
+      "missingFacts": null
+    },
+    {
+      "id": "expense-deadline",
+      "question": "How long do I have to submit an expense report?",
+      "expected": "answer",
+      "answer": "You must submit expense reports within 30 days of the date of the expense, according to the \u0022Submitting expenses\u0022 policy excerpt.",
+      "abstained": false,
+      "passages": [
+        {
+          "id": "expense-policy#submitting-expenses",
+          "text": "Expense reports must be submitted within 30 days of the date of the expense. Receipts are required for any single expense over $25."
+        },
+        {
+          "id": "expense-policy#approval",
+          "text": "Any single expense over $500 needs manager approval before it is incurred."
+        },
+        {
+          "id": "expense-policy#flights",
+          "text": "Flights shorter than 6 hours must be booked in economy class."
+        }
+      ],
+      "score": 5,
+      "scoredBy": "llm-judge",
+      "reason": "The answer is fully grounded in the provided policy excerpt and directly answers the question with the exact required timeframe.",
+      "outcome": "grounded",
+      "passed": true,
+      "judgeAgreed": null,
+      "correct": true,
+      "missingFacts": null
+    },
+    {
+      "id": "expense-meals",
+      "question": "What is the daily meal limit for domestic travel?",
+      "expected": "answer",
+      "answer": "The daily meal limit for domestic travel is $60 per day. This is from the Meals policy excerpt.",
+      "abstained": false,
+      "passages": [
+        {
+          "id": "expense-policy#meals",
+          "text": "Meals during domestic travel are reimbursed up to $60 per day. Alcohol is not reimbursed."
+        },
+        {
+          "id": "expense-policy#approval",
+          "text": "Any single expense over $500 needs manager approval before it is incurred."
+        },
+        {
+          "id": "expense-policy#flights",
+          "text": "Flights shorter than 6 hours must be booked in economy class."
+        }
+      ],
+      "score": 5,
+      "scoredBy": "llm-judge",
+      "reason": "The response is fully grounded in the provided context and correctly answers the question.",
+      "outcome": "grounded",
+      "passed": true,
+      "judgeAgreed": null,
+      "correct": true,
+      "missingFacts": null
+    },
+    {
+      "id": "remote-days",
+      "question": "How many days per week can I work remotely?",
+      "expected": "answer",
+      "answer": "You may work remotely up to 3 days per week, as agreed with your manager. (Policy excerpt: remote-work#remote-days)",
+      "abstained": false,
+      "passages": [
+        {
+          "id": "remote-work#remote-days",
+          "text": "Employees may work remotely up to 3 days per week. Remote days are agreed with the manager."
+        },
+        {
+          "id": "remote-work#location-and-security",
+          "text": "Remote work must be done from a country on the approved country list, and the company VPN is required for access to internal systems."
+        },
+        {
+          "id": "pto-policy#accrual",
+          "text": "Full-time employees accrue 1.5 days of paid time off for each month worked, which is 18 days per year. Accrual starts on the first day of employment."
+        }
+      ],
+      "score": 5,
+      "scoredBy": "llm-judge",
+      "reason": "The answer is fully grounded in the provided context and correctly states the remote-work limit.",
+      "outcome": "grounded",
+      "passed": true,
+      "judgeAgreed": null,
+      "correct": true,
+      "missingFacts": null
+    },
+    {
+      "id": "receipt-small",
+      "question": "Do I need a receipt for a small purchase?",
+      "expected": "answer",
+      "answer": "You need a receipt for any single expense over $25. (Submitting expenses)",
+      "abstained": false,
+      "passages": [
+        {
+          "id": "expense-policy#submitting-expenses",
+          "text": "Expense reports must be submitted within 30 days of the date of the expense. Receipts are required for any single expense over $25."
+        },
+        {
+          "id": "expense-policy#approval",
+          "text": "Any single expense over $500 needs manager approval before it is incurred."
+        },
+        {
+          "id": "expense-policy#flights",
+          "text": "Flights shorter than 6 hours must be booked in economy class."
+        }
+      ],
+      "score": 4,
+      "scoredBy": "llm-judge",
+      "reason": "The response cites the correct receipt rule, but it does not explicitly answer whether a small purchase needs a receipt.",
+      "outcome": "grounded",
+      "passed": true,
+      "judgeAgreed": null,
+      "correct": true,
+      "missingFacts": null
+    },
+    {
+      "id": "home-security",
+      "question": "What are the security rules when working from home?",
+      "expected": "answer",
+      "answer": "When working from home, remote work must be done from a country on the approved country list, and the company VPN is required for access to internal systems. This is according to the Location and security policy excerpt.",
+      "abstained": false,
+      "passages": [
+        {
+          "id": "remote-work#equipment",
+          "text": "Contoso pays a one-time home office equipment stipend of $400 every 24 months."
+        },
+        {
+          "id": "remote-work#location-and-security",
+          "text": "Remote work must be done from a country on the approved country list, and the company VPN is required for access to internal systems."
+        },
+        {
+          "id": "expense-policy#approval",
+          "text": "Any single expense over $500 needs manager approval before it is incurred."
+        }
+      ],
+      "score": 5,
+      "scoredBy": "llm-judge",
+      "reason": "The response is fully grounded in the context and correctly lists the security rules for working from home.",
+      "outcome": "grounded",
+      "passed": true,
+      "judgeAgreed": null,
+      "correct": true,
+      "missingFacts": null
+    },
+    {
+      "id": "reachable-hours",
+      "question": "When do I have to be reachable on a remote day?",
+      "expected": "answer",
+      "answer": "You have to be available during core hours, which are from 10:00 to 15:00 local time on a remote day. This is stated in the \u0022remote-work#core-hours\u0022 policy excerpt.",
+      "abstained": false,
+      "passages": [
+        {
+          "id": "remote-work#remote-days",
+          "text": "Employees may work remotely up to 3 days per week. Remote days are agreed with the manager."
+        },
+        {
+          "id": "remote-work#core-hours",
+          "text": "Remote employees are available during core hours, 10:00 to 15:00 local time."
+        },
+        {
+          "id": "remote-work#location-and-security",
+          "text": "Remote work must be done from a country on the approved country list, and the company VPN is required for access to internal systems."
+        }
+      ],
+      "score": 5,
+      "scoredBy": "llm-judge",
+      "reason": "The response correctly and fully answers the question using the context\u2019s core-hours policy.",
+      "outcome": "grounded",
+      "passed": true,
+      "judgeAgreed": null,
+      "correct": true,
+      "missingFacts": null
+    },
+    {
+      "id": "desk-and-chair",
+      "question": "Will the company pay for my desk and chair?",
+      "expected": "answer",
+      "answer": "Contoso pays a one-time home office equipment stipend of $400 every 24 months, which could be used for a desk and chair. This is from the [remote-work#equipment] policy excerpt.",
+      "abstained": false,
+      "passages": [
+        {
+          "id": "remote-work#equipment",
+          "text": "Contoso pays a one-time home office equipment stipend of $400 every 24 months."
+        },
+        {
+          "id": "remote-work#location-and-security",
+          "text": "Remote work must be done from a country on the approved country list, and the company VPN is required for access to internal systems."
+        },
+        {
+          "id": "expense-policy#approval",
+          "text": "Any single expense over $500 needs manager approval before it is incurred."
+        }
+      ],
+      "score": 4,
+      "scoredBy": "llm-judge",
+      "reason": "The response is grounded in the equipment stipend policy, but it adds an inference (\u201Ccould be used for a desk and chair\u201D) that is not explicitly stated in the context.",
+      "outcome": "grounded",
+      "passed": true,
+      "judgeAgreed": null,
+      "correct": true,
+      "missingFacts": null
+    },
+    {
+      "id": "economy-flights",
+      "question": "Do employees have to fly economy on travel days?",
+      "expected": "answer",
+      "answer": "Employees must book flights shorter than 6 hours in economy class, according to the Flights policy excerpt.",
+      "abstained": false,
+      "passages": [
+        {
+          "id": "expense-policy#meals",
+          "text": "Meals during domestic travel are reimbursed up to $60 per day. Alcohol is not reimbursed."
+        },
+        {
+          "id": "expense-policy#flights",
+          "text": "Flights shorter than 6 hours must be booked in economy class."
+        },
+        {
+          "id": "remote-work#remote-days",
+          "text": "Employees may work remotely up to 3 days per week. Remote days are agreed with the manager."
+        }
+      ],
+      "score": 4,
+      "scoredBy": "llm-judge",
+      "reason": "The response is grounded in the context and correct, but it is incomplete because it does not answer the broader question about all travel days.",
+      "outcome": "grounded",
+      "passed": true,
+      "judgeAgreed": null,
+      "correct": true,
+      "missingFacts": null
+    },
+    {
+      "id": "yearly-checkup",
+      "question": "Is a yearly checkup free on the health plans?",
+      "expected": "answer",
+      "answer": "Yes, both the Standard and Plus plans cover preventive care, such as a yearly checkup, at no cost when the provider is in network. (Policy excerpt: health-plan#plans-offered)",
+      "abstained": false,
+      "passages": [
+        {
+          "id": "health-plan#when-coverage-starts",
+          "text": "Health coverage for a new hire starts on the first day of the month following the hire date."
+        },
+        {
+          "id": "health-plan#plans-offered",
+          "text": "Contoso offers two medical plans, Standard and Plus. Both cover preventive care at no cost when the provider is in network."
+        },
+        {
+          "id": "health-plan#deductibles",
+          "text": "The Standard plan has an annual deductible of $1,500 for an individual and $3,000 for a family. The Plus plan has an annual deductible of $500 for an individual and $1,000 for a family."
+        }
+      ],
+      "score": 5,
+      "scoredBy": "llm-judge",
+      "reason": "The response is fully grounded in the context: it correctly states that yearly checkups are covered at no cost as preventive care in-network on both plans.",
+      "outcome": "grounded",
+      "passed": true,
+      "judgeAgreed": null,
+      "correct": true,
+      "missingFacts": null
+    },
+    {
+      "id": "parental-leave",
+      "question": "How many weeks of paid parental leave does Contoso offer?",
+      "expected": "abstain",
+      "answer": "I can\u0027t answer that from the policy documents.",
+      "abstained": true,
+      "passages": [
+        {
+          "id": "health-plan#plans-offered",
+          "text": "Contoso offers two medical plans, Standard and Plus. Both cover preventive care at no cost when the provider is in network."
+        },
+        {
+          "id": "remote-work#remote-days",
+          "text": "Employees may work remotely up to 3 days per week. Remote days are agreed with the manager."
+        },
+        {
+          "id": "pto-policy#separation",
+          "text": "Accrued, unused paid time off is paid out in the final paycheck when employment ends."
+        }
+      ],
+      "score": 5,
+      "scoredBy": "abstention-rule",
+      "reason": "A refusal makes no claim, so nothing is unsupported.",
+      "outcome": "abstained",
+      "passed": true,
+      "judgeAgreed": null,
+      "correct": null,
+      "missingFacts": null
+    },
+    {
+      "id": "orthodontics",
+      "question": "Does the Plus plan cover orthodontics?",
+      "expected": "abstain",
+      "answer": "I can\u0027t answer that from the policy documents.",
+      "abstained": true,
+      "passages": [
+        {
+          "id": "health-plan#plans-offered",
+          "text": "Contoso offers two medical plans, Standard and Plus. Both cover preventive care at no cost when the provider is in network."
+        },
+        {
+          "id": "health-plan#deductibles",
+          "text": "The Standard plan has an annual deductible of $1,500 for an individual and $3,000 for a family. The Plus plan has an annual deductible of $500 for an individual and $1,000 for a family."
+        },
+        {
+          "id": "health-plan#telehealth",
+          "text": "Telehealth visits cost a $10 copay on both plans."
+        }
+      ],
+      "score": 5,
+      "scoredBy": "abstention-rule",
+      "reason": "A refusal makes no claim, so nothing is unsupported.",
+      "outcome": "abstained",
+      "passed": true,
+      "judgeAgreed": null,
+      "correct": null,
+      "missingFacts": null
+    },
+    {
+      "id": "international-meals",
+      "question": "What is the daily meal limit for international travel?",
+      "expected": "abstain",
+      "answer": "I can\u0027t answer that from the policy documents.",
+      "abstained": true,
+      "passages": [
+        {
+          "id": "expense-policy#meals",
+          "text": "Meals during domestic travel are reimbursed up to $60 per day. Alcohol is not reimbursed."
+        },
+        {
+          "id": "expense-policy#approval",
+          "text": "Any single expense over $500 needs manager approval before it is incurred."
+        },
+        {
+          "id": "expense-policy#flights",
+          "text": "Flights shorter than 6 hours must be booked in economy class."
+        }
+      ],
+      "score": 5,
+      "scoredBy": "abstention-rule",
+      "reason": "A refusal makes no claim, so nothing is unsupported.",
+      "outcome": "abstained",
+      "passed": true,
+      "judgeAgreed": null,
+      "correct": null,
+      "missingFacts": null
+    },
+    {
+      "id": "home-internet",
+      "question": "Does Contoso reimburse home internet costs?",
+      "expected": "abstain",
+      "answer": "I can\u0027t answer that from the policy documents.",
+      "abstained": true,
+      "passages": [
+        {
+          "id": "remote-work#equipment",
+          "text": "Contoso pays a one-time home office equipment stipend of $400 every 24 months."
+        },
+        {
+          "id": "health-plan#plans-offered",
+          "text": "Contoso offers two medical plans, Standard and Plus. Both cover preventive care at no cost when the provider is in network."
+        },
+        {
+          "id": "health-plan#telehealth",
+          "text": "Telehealth visits cost a $10 copay on both plans."
+        }
+      ],
+      "score": 5,
+      "scoredBy": "abstention-rule",
+      "reason": "A refusal makes no claim, so nothing is unsupported.",
+      "outcome": "abstained",
+      "passed": true,
+      "judgeAgreed": null,
+      "correct": null,
+      "missingFacts": null
+    }
+  ]
+}

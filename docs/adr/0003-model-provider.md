@@ -31,5 +31,5 @@ The gate depends only on `IChatClient` and an OpenAI-compatible endpoint, so `ga
 - A pull request from a fork gets no identity token, so the gate exits 2 and blocks it. A maintainer reruns it from a branch in the repository.
 - A branch in the repository can change the workflow and spend inference on the resource. The identity's role limits the exposure to that.
 - Each run is billed inference on the resource. The cost per run has not been measured.
-- The pass score and pass rate in `gate/policy.json` stay placeholders until a baseline and its run-to-run spread are measured on the judge deployment. The first two runs on the judge deployment scored one unsupported claim 3, which fails, and then 4, which is the pass score, and the prompt as shipped was blocked.
+- The pass score and pass rate in `gate/policy.json` stay placeholders until a baseline and its run-to-run spread are measured on the judge deployment. The first two runs on the judge deployment scored one unsupported claim 3, which fails, and then 4, which is the pass score, and the prompt as shipped was blocked. Five repeats on one commit then gave 3 blocks and 2 releases: the criterion of five identical decisions is not met on this judge at this pass score.
 - The report records the deployment names. Recording the underlying model version the service reports is still to do.
