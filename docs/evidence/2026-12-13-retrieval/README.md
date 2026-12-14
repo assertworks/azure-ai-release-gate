@@ -6,7 +6,7 @@ Evidence for the retrieval check: what it sees, what it blocked, and what the mo
 
 | Run | Command | Decision | Result | Exit code | Report |
 |---|---|---|---|---|---|
-| Retrieval check, code as committed (`57a638a1`) | `ReleaseGate retrieval`, no provider variable set | pass | 14 of 14 expected passages within the top 3 | 0 | [retrieval-pass](retrieval-pass/retrieval-report.md) |
+| Retrieval check, code as committed (`d6d66eeb`) | `ReleaseGate retrieval`, no provider variable set | pass | 14 of 14 expected passages within the top 3 | 0 | [retrieval-pass](retrieval-pass/retrieval-report.md) |
 | The same, run again | The same | pass | Identical to the first report apart from the timestamp | 0 | Not kept |
 | Retrieval check, one line of the retriever changed | The same, against a copy of the commit in which plural folding was removed (`var token = raw;`) | block | 11 of 14 | 1 | [retrieval-blocked](retrieval-blocked/retrieval-report.md) |
 | Model gate, prompt as shipped | `ReleaseGate run` on local models | pass | 18 of 18 | 0 | [model-gate/baseline](model-gate/baseline/gate-report.md) |
@@ -31,7 +31,7 @@ The test suite switches off one ranking step of the retriever at a time and runs
 
 ## After an independent review
 
-A review of commit `92c6f28f` found that the check read the assistant's number of passages but not the assistant's retrieval call, so two one-line changes that left the model with one passage still passed 14 of 14. The check now decides from the assistant's own retrieval step. Each change below was made in a scratch copy of the repaired code; none is committed and no report is kept.
+A review of commit `070395a7` found that the check read the assistant's number of passages but not the assistant's retrieval call, so two one-line changes that left the model with one passage still passed 14 of 14. The check now decides from the assistant's own retrieval step. Each change below was made in a scratch copy of the repaired code; none is committed and no report is kept.
 
 | One-line change | Before the repair | After the repair |
 |---|---|---|
@@ -39,7 +39,7 @@ A review of commit `92c6f28f` found that the check read the assistant's number o
 | The retriever returns fewer passages than asked | Command passed 14 of 14 (reviewer's run) | Command blocked, 10 of 14, exit 1 |
 | The assistant stops using the shared retrieval step and asks for one passage | Not tried | Command still passed 14 of 14; the test comparing the check's passages with the assistant's failed |
 
-A second review, of `fc9a44d6`, found nothing blocking and one hole: the gate could build its assistant with a smaller passage count, and the command and all 75 tests still passed. The assistant now has one passage count that no caller can override, a retriever that returns fewer passages than asked is blocked, and a test compares the check's passages with those the gate's own run records. Tried again in scratch copies of that code:
+A second review, of `751896ac`, found nothing blocking and one hole: the gate could build its assistant with a smaller passage count, and the command and all 75 tests still passed. The assistant now has one passage count that no caller can override, a retriever that returns fewer passages than asked is blocked, and a test compares the check's passages with those the gate's own run records. Tried again in scratch copies of that code:
 
 | One-line change | Build | Command | Tests |
 |---|---|---|---|
@@ -50,9 +50,9 @@ A second review, of `fc9a44d6`, found nothing blocking and one hole: the gate co
 
 The last two rows are the limit: the command alone does not see them. The build-and-test job does.
 
-A third review, of `3b70e70f`, found nothing blocking and four more one-line changes that the command and all 77 tests let through. The two tests that compared passage ids are replaced by one that runs the gate with a model that keeps what it is sent and compares each whole message, and the count rule now requires exactly the distinct passages asked for. Tried again in scratch copies of that code:
+A third review, of `cca198b4`, found nothing blocking and four more one-line changes that the command and all 77 tests let through. The two tests that compared passage ids are replaced by one that runs the gate with a model that keeps what it is sent and compares each whole message, and the count rule now requires exactly the distinct passages asked for. Tried again in scratch copies of that code:
 
-| One-line change (my edit; the reviewer's own edits were of the same kind) | At `3b70e70f` (reviewer's run) | Command now | Tests now |
+| One-line change (my edit; the reviewer's own edits were of the same kind) | At `cca198b4` (reviewer's run) | Command now | Tests now |
 |---|---|---|---|
 | The prompt cuts each passage's text to 20 characters: `.AppendLine(passage.Text[..20])` | Command passed, 77 tests passed | Passed 14 of 14, exit 0 | 1 fails: the whole-message test |
 | The prompt lists the excerpts in reverse order: `foreach (var passage in passages.Reverse())` | Command passed, 77 tests passed | Passed 14 of 14, exit 0 | 1 fails: the whole-message test |
@@ -63,7 +63,7 @@ The first three rows are changes to the prompt, not to retrieval. The retrieval 
 
 ## The pipeline job
 
-The retrieval check is a job in the workflow, `retrieval check`, which the model gate waits for. No pipeline has run it; there is no repository. Its two commands were run in a clean copy of commit `28b0e2d5` with an empty environment: exit 0, both report files written, 14 of 14.
+The retrieval check is a job in the workflow, `retrieval check`, which the model gate waits for. No pipeline has run it; there is no repository. Its two commands were run in a clean copy of commit `0976c745` with an empty environment: exit 0, both report files written, 14 of 14.
 
 Three reviews of the test that guards this job each got a secret or a sign-in past it:
 

@@ -1,5 +1,7 @@
 # AI release gate
 
+**In development.** Nothing here has run against Azure OpenAI or in a pipeline yet; [Status](#status) says what has been run and what has not.
+
 A defective AI change should not reach production because nobody measured it. This repository shows one enforceable control: a pull request that changes an assistant's prompt is evaluated against a version-controlled golden dataset, and it is released only if the assistant refuses what the documents cannot answer and every other answer is supported by the documents it was given. [Known limits](#known-limits) says what this does not yet stop.
 
 ## What is here
