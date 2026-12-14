@@ -51,7 +51,7 @@ resource "azurerm_cognitive_deployment" "answer" {
   }
 
   sku {
-    name     = var.deployment_sku
+    name     = var.answer_model.deployment_type
     capacity = var.capacity
   }
 }
@@ -68,7 +68,7 @@ resource "azurerm_cognitive_deployment" "judge" {
   }
 
   sku {
-    name     = var.deployment_sku
+    name     = var.judge_model.deployment_type
     capacity = var.capacity
   }
 

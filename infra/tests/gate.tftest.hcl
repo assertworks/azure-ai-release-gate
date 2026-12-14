@@ -47,8 +47,8 @@ mock_provider "github" {
 variables {
   repository   = "example-owner/example-repo"
   location     = "eastus2"
-  answer_model = { name = "answer-model", version = "2026-01-01" }
-  judge_model  = { name = "judge-model", version = "2026-02-02" }
+  answer_model = { name = "answer-model", version = "2026-01-01", deployment_type = "GlobalStandard" }
+  judge_model  = { name = "judge-model", version = "2026-02-02", deployment_type = "DataZoneStandard" }
 }
 
 run "the_model_resource_accepts_no_key" { # A2, I1
@@ -82,6 +82,17 @@ run "both_deployments_are_pinned_and_capped" { # A3, A4, A5, I4
   assert {
     condition     = azurerm_cognitive_deployment.answer.sku[0].capacity == 10 && azurerm_cognitive_deployment.judge.sku[0].capacity == 10
     error_message = "Each deployment must carry the capacity ceiling."
+  }
+}
+
+run "each_deployment_takes_its_own_deployment_type" { # A3, A4
+  assert {
+    condition     = azurerm_cognitive_deployment.answer.sku[0].name == "GlobalStandard"
+    error_message = "The answer deployment must use the deployment type its model was given."
+  }
+  assert {
+    condition     = azurerm_cognitive_deployment.judge.sku[0].name == "DataZoneStandard"
+    error_message = "The judge deployment must use its own deployment type: quota is granted per model and type."
   }
 }
 
@@ -224,4 +235,20 @@ run "a_capacity_above_the_ceiling_is_refused" {
     capacity = 500
   }
   expect_failures = [var.capacity]
+}
+
+run "a_deployment_type_billed_for_reserved_capacity_is_refused" { # A5
+  command = plan
+  variables {
+    judge_model = { name = "judge-model", version = "2026-02-02", deployment_type = "ProvisionedManaged" }
+  }
+  expect_failures = [var.judge_model]
+}
+
+run "an_answer_deployment_type_billed_for_reserved_capacity_is_refused" { # A5
+  command = plan
+  variables {
+    answer_model = { name = "answer-model", version = "2026-01-01", deployment_type = "GlobalProvisionedManaged" }
+  }
+  expect_failures = [var.answer_model]
 }

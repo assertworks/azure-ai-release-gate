@@ -14,25 +14,33 @@ variable "location" {
 }
 
 variable "answer_model" {
-  description = "Model behind the gate-answer deployment: the model inside the application under test."
-  type        = object({ name = string, version = string })
+  description = "Model behind the gate-answer deployment: the model inside the application under test. Quota is granted per model and deployment type, so each model names its own type."
+  type        = object({ name = string, version = string, deployment_type = string })
+
+  validation {
+    # Types billed per token. A provisioned type bills for reserved capacity by the hour,
+    # whether or not the gate runs.
+    condition     = contains(["GlobalStandard", "DataZoneStandard", "Standard"], var.answer_model.deployment_type)
+    error_message = "deployment_type must be GlobalStandard, DataZoneStandard or Standard: a type billed per token."
+  }
 }
 
 variable "judge_model" {
   description = "Model behind the gate-judge deployment: scores groundedness."
-  type        = object({ name = string, version = string })
+  type        = object({ name = string, version = string, deployment_type = string })
+
+  validation {
+    # Types billed per token. A provisioned type bills for reserved capacity by the hour,
+    # whether or not the gate runs.
+    condition     = contains(["GlobalStandard", "DataZoneStandard", "Standard"], var.judge_model.deployment_type)
+    error_message = "deployment_type must be GlobalStandard, DataZoneStandard or Standard: a type billed per token."
+  }
 }
 
 variable "resource_group_name" {
   description = "Resource group that holds everything. Destroying the environment removes it."
   type        = string
   default     = "rg-ai-release-gate"
-}
-
-variable "deployment_sku" {
-  description = "Deployment type of both deployments."
-  type        = string
-  default     = "GlobalStandard"
 }
 
 variable "capacity" {
