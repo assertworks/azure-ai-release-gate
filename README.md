@@ -41,6 +41,8 @@ Runs the live gate and writes `artifacts/gate/gate-report.json` and `gate-report
 
 The gate signs in to Azure OpenAI as your identity; no key is stored. It expects two deployments on the resource, named `gate-answer` and `gate-judge`, and the role *Cognitive Services OpenAI User* on it. `docs/adr/0003-model-provider.md` explains the choice and how the pipeline signs in.
 
+To see all of it in one command (the retrieval check, a live release and a live block of a one-line prompt change), run `./demo.sh`; [docs/demo.md](docs/demo.md) says what each step shows and what it does not.
+
 ## Status
 
 | Claim | State |
