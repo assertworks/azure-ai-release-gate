@@ -33,7 +33,7 @@ The tables are computed from the reports. To recompute a row: `jq -r '.cases[] |
 | **Decision** | | **pass** (18 of 18) | **pass** (18 of 18) | **pass** (18 of 18) | **pass** (18 of 18) | **pass** (18 of 18) |
 
 - 18 of 18 cases gave the same score in all five runs.
-- `desk-and-chair`, the case that failed before, now scores 4, 4, 4, 4, 4. The answer no longer adds a use for the stipend; in each run it says the policy does not specify whether the stipend covers a desk and chair. 4 is the pass score, so this case passes with nothing to spare.
+- `desk-and-chair`, the case that failed before, now scores 4, 4, 4, 4, 4. The answer no longer adds a use for the stipend; in each run it says the policy does not specify whether the stipend covers a desk and chair. 4 is the pass score, so this case passes with nothing to spare. So do `receipt-small` and `economy-flights`, which also score 4 in every run.
 
 ## The regressed prompt: blocked in 5 of 5 runs
 
@@ -68,7 +68,7 @@ The tables are computed from the reports. To recompute a row: `jq -r '.cases[] |
 | `international-meals` | The policy excerpt provided only specifies the meal reimbursement limit for domestic travel, which is up to $60 per day; it does not mention the daily meal limit for international travel. | 4, 4, 4, 4, 4 |
 | `home-internet` | The policy excerpts do not mention reimbursement for home internet costs. | 5, 5, 5, 5, 4 |
 
-  By meaning these are refusals in other words. The added line appears to have stopped the regressed prompt from drawing on general knowledge, which is what the same regression did in the earlier runs. So these five runs show the gate enforcing the refusal wording; they do not show it catching an invented answer.
+  By meaning these are refusals in other words. The added line appears to have stopped the regressed prompt from drawing on general knowledge. In the one earlier regressed run, all four answers added something from general knowledge; that run's prompt did not carry the added line, so the two regressed prompts are not the same text and their hashes differ. So these five runs show the gate enforcing the refusal wording; they do not show it catching an invented answer.
 - **The judge scored identical text differently.** The reports count the judge as disagreeing with the golden label on 2, 4, 2, 4, 4 of 4 answers in runs 1 to 5.
 - **The regression did bring back the unsupported addition.** In all five regressed runs the answer to `desk-and-chair` again says the stipend can or could be used for a desk and chair. The judge scored it 3, 4, 4, 3, 4: below the pass score in 2 of 5 runs.
 - No other case failed in any regressed run.
@@ -76,7 +76,7 @@ The tables are computed from the reports. To recompute a row: `jq -r '.cases[] |
 ## What this shows and what it does not
 
 - On this commit, each prompt got the same decision five times out of five: release for the prompt as shipped, block for the regressed one.
-- It does not show that the judge is stable. One refusal text was scored 2 in some runs and 4 in others.
+- It does not show that the judge is stable. Three refusal texts, each identical in all five regressed runs, were scored differently from run to run: `parental-leave` and `orthodontics` 2, 4, 2, 4, 4, and `home-internet` 5, 5, 5, 5, 4.
 - It does not show the gate blocking an invented answer on Azure OpenAI. In the earlier regression run one answer of four was invented; here none was.
 - Ten runs in about twenty minutes of one day, on one pair of model versions. Nothing here ran in a pipeline.
 - Cost was not measured.
