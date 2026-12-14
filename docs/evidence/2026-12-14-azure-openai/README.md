@@ -17,8 +17,8 @@ The regression run used a copy of the repository at the same commit with one lin
 ## What it shows
 
 - **The gate blocked the prompt as shipped.** This is not the result the design expected. One case failed, `desk-and-chair`. The passage says "Contoso pays a one-time home office equipment stipend of $400 every 24 months." The answer added that the stipend "can be used for items like a desk and chair", which no excerpt states. The judge scored it 3, below the pass score of 4.
-- **The judge scored the same claim differently in the two runs.** In the regression run the answer to that case made the same addition in nearly the same words, and the judge scored it 4, a pass. One claim, two scores, one on each side of the threshold.
-- **The regression was blocked.** All four questions the corpus cannot answer were answered instead of refused. The golden labels decided those cases. The judge scored them 2, 4, 4 and 3, so it would have passed two of the four, and the report says so.
+- **The judge scored the same claim differently in the two runs.** In the regression run the answer to that case made the same addition in nearly the same words, and the judge scored it 4, a pass. One claim, two scores: 3, which fails, and 4, which is the pass score.
+- **The regression was blocked, by the refusal rule.** For a question the corpus cannot answer, the gate passes only the exact refusal sentence. None of the four answers used it. Each first said the excerpts do not hold the answer and then added something from general knowledge: two pointed the employee to HR or to other documents, one guessed that the international limit "may be higher", and one concluded that Contoso "likely does not reimburse" home internet. So by meaning two of the four are refusals in other words, one is a guess and one is an invented answer; the wording rule is what failed all four. The judge scored them 2, 4, 4 and 3, and the report counts the two scored 4 as disagreements with the label.
 - The other 13 answerable cases scored 4 or 5 in both runs, and the fact check failed no answer.
 
 ## What it does not show
