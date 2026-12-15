@@ -1,7 +1,7 @@
 # Design 1: live gate infrastructure and end-to-end tests
 
 Date: 2026-12-12
-Status: Accepted for building on 2026-12-12. The Terraform configuration, scripts and tests exist; nothing has been planned or applied against a subscription and no live test has passed.
+Status: Accepted for building on 2026-12-12. As of 2026-12-15 the whole environment is applied. Layer 0 passes, 20 of 20. In Layer 1 every check passes except I9, the rules on `main`, which are held until the gate has passed once in the pipeline. In Layer 2, L1 to L3 were measured on 2026-12-14 and their reports are kept; L1 and L2 passed again on 2026-12-15 in a run of the live tests from a developer machine, which keeps no report. Layer 3 has not passed: no pipeline run recorded so far has reached a model ([pipeline runs](../evidence/2026-12-15-pipeline/README.md)).
 
 ## What this has to prove
 
@@ -14,7 +14,7 @@ The 39 automated tests already prove the gate's logic against a scripted model. 
 ```mermaid
 flowchart LR
   subgraph GitHub["GitHub repository (public)"]
-    PR[Pull request] --> WF[Workflow: build and test, then release gate]
+    PR[Pull request] --> WF[Workflow: build and test and retrieval check, then release gate]
     RULE[Ruleset on main: every check required]
     VARS[4 repository variables, 0 secrets]
   end
@@ -40,11 +40,11 @@ flowchart LR
 |---|---|---|---|
 | A1 | One resource group | Everything is removed by deleting one group, and its cost is visible on its own | Tagged with the repository name |
 | A2 | Azure OpenAI resource | Hosts the models | Custom subdomain (token sign-in needs it). Key access disabled, so "no stored key" is enforced by the platform and not by habit |
-| A3 | Deployment `gate-answer` | The model inside the application under test | Small current model. Version pinned, no automatic upgrade |
-| A4 | Deployment `gate-judge` | Scores groundedness | A stronger model than the answer model, so the judge does not share its blind spots. Version pinned: a silent judge change would move the threshold |
-| A5 | Capacity limit on both deployments | A hard ceiling on spend and a known rate limit | Sized for 12 cases, 5 runs in a row |
+| A3 | Deployment `gate-answer` | The model inside the application under test | Small model. Version pinned, no automatic upgrade. It names its own deployment type, because quota is granted per model and type |
+| A4 | Deployment `gate-judge` | Scores groundedness | A model from a different, newer family than the answer model, so the judge does not share its blind spots. Whether it judges better has not been measured. Version pinned: a silent judge change would move the threshold. Its own deployment type |
+| A5 | Capacity limit on both deployments | A hard ceiling on spend and a known rate limit | Estimated for 12 cases, 5 runs in a row. The dataset now has 18 cases and the estimate has not been redone or measured |
 | A6 | User-assigned managed identity | The pipeline's identity | No secret and no certificate exist for it. It lives in the resource group, so removing the group removes it |
-| A7 | Federated credential: the `release-gate` environment | The only way a workflow run can sign in as A6 | Subject `repo:<owner>/<repo>:environment:release-gate`. No pull-request subject and no branch subject |
+| A7 | Federated credential: the `release-gate` environment | The only way a workflow run can sign in as A6 | Subject: the prefix GitHub reports for the repository, then `:environment:release-gate`. For a repository created after 2026-07-15 the prefix is `repo:<owner>@<owner id>/<repo>@<repo id>`; before that, `repo:<owner>/<repo>`. No pull-request subject and no branch subject |
 | A8 | GitHub environment `release-gate` with a required reviewer | A pull request runs its own copy of the workflow and the gate. No job reaches Azure until the approver allows that run | Reviewer: the approver (the repository owner unless named); administrators cannot bypass; self-review allowed because there is one maintainer |
 | A9 | Role assignment for A6 | Lets the pipeline call the models and do nothing else | *Cognitive Services OpenAI User*, scoped to A2 only |
 | A10 | Role assignment for the maintainer | Lets a developer run the gate locally with `az login` | Same role, same scope |
@@ -57,7 +57,7 @@ This replaces the Entra application named in ADR 0003 with a managed identity. A
 |---|---|---|
 | G1 | Public repository, default branch `main` | Where a reviewer reads the evidence |
 | G2 | Variables `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`, `AZURE_OPENAI_ENDPOINT` | The workflow needs them to sign in. None is a secret |
-| G3 | Ruleset on `main`: pull request required; checks `build and test`, `release gate` and `secret scan` required | Without it a failed gate is a red mark that anyone can merge past |
+| G3 | Ruleset on `main`: pull request required; checks `build and test`, `infrastructure tests`, `release gate`, `retrieval check` and `secret scan` required | Without it a failed gate is a red mark that anyone can merge past |
 | G4 | Workflow `gate.yml` | Runs the tests with no credentials, then the live gate as A6 |
 | G5 | Secret-scan job | The repository claims to hold no secret; this checks it on every push |
 
@@ -67,7 +67,7 @@ This replaces the Entra application named in ADR 0003 with a managed identity. A
 |---|---|
 | `infra/*.tf` | A1 to A10 and G2 as one Terraform configuration: one environment, created with `terraform apply` and removed with `terraform destroy` |
 | `infra/tests/gate.tftest.hcl` | Layer 0 below: the design's properties checked against mocked providers |
-| `infra/environment.auto.tfvars` | Region, the two models and their versions. Added once D3 is settled; none of it is secret |
+| `infra/environment.auto.tfvars` | Repository, region, and the two models with their versions and deployment types (D3); none of it is secret |
 | `infra/ruleset.json`, `infra/protect-main.sh` | G3. Kept outside the Terraform environment so that destroying the environment never unprotects `main`. Applied once `main` exists, because it requires pull requests |
 | `infra/verify.sh` | The control-plane checks below (I1, I4 to I6, I8 to I10), read from Azure and GitHub directly; prints one line per check, exits non-zero on any failure |
 | `tests/ReleaseGate.Tests/Live` | The data-plane checks (I2, I3, I7) and the live gate tests (L1 to L3). Skipped unless `GATE_LIVE_TESTS=1`; the five-run repeat also needs `GATE_LIVE_REPEAT=1` |
@@ -95,11 +95,16 @@ Mocked providers stand in for Azure and GitHub, so these run anywhere and create
 
 Red state, observed 2026-12-12: with no resources defined, 0 passed. With the configuration written, 13 of 13 pass. Five deliberate faults each turned one test red: key access on, the judge allowed to upgrade itself, any pull request allowed to sign in, administrators allowed to skip the approval, and the gate job moved out of the environment. A sixth test plans against a private repository and passes only because the plan is refused. The tests check the resources they name; a credential added under a new name would not be noticed here, which is why I6 counts the live credentials.
 
+2026-12-14: three tests added, 16 of 16 pass. Each deployment now takes its own deployment type, and a type billed for reserved capacity is refused for either model. Before the change the first of the three failed its assertion and a reserved-capacity type was accepted.
+
+2026-12-15: four tests added in two commits, 20 of 20 pass. The trusted subject starts with the prefix GitHub reports for the repository, and no trust is created when the subject template is customized, when the prefix names another repository, or when GitHub's answer holds no prefix. With the first commit's tests written and the configuration unchanged, 3 of the 6 tests that ran failed and 12 were skipped; with the second commit's, the test for another repository's prefix failed. Removing each safeguard in turn fails a test.
+
 | Test | Proves |
 |---|---|
 | The model resource accepts no key | A2 |
 | Both deployments are pinned and capped | A3 to A5 |
-| Only the approved environment of this repository can sign in; no run reaches Azure without an approval | A6 to A8 |
+| Each deployment takes its own deployment type; a type billed for reserved capacity is refused | A3 to A5 |
+| Only the approved environment of this repository can sign in, under the subject GitHub reports; a customized subject, another repository's subject or a missing one gets no trust; no run reaches Azure without an approval | A6 to A8 |
 | The pipeline can call the models and nothing else | A9 |
 | No maintainer is granted unless named; a named one gets the same narrow role | A10 |
 | The repository gets four variables and no secret; nothing that could sign in is output | G2 |
@@ -132,7 +137,7 @@ Red state, observed 2026-12-12: switched on with nothing provisioned, L1 and L2 
 
 | # | Test | Passes when | Red state |
 |---|---|---|---|
-| L1 | Baseline prompt | Exit 0; report mode `live`; 12 of 12 | Before sign-in: exit 2 (already observed) |
+| L1 | Baseline prompt | Exit 0; report mode `live`; every case passed (18 of 18 on dataset version 3) | Before sign-in: exit 2 (already observed) |
 | L2 | One-line prompt regression | Exit 1; at least one unanswerable case reported as `answered-unanswerable` with its question, excerpts and answer. The run also records how often the judge agreed with the label on those answers; that is measured, not asserted | Baseline prompt gives exit 0 |
 | L3 | Repeat | Baseline exits 0 five times of five; regression exits 1 five times of five; the spread of judge scores is recorded | Either run flips once |
 | L4 | No sign-in | Exit 2, no report | Already observed |
@@ -172,7 +177,7 @@ The README links P2 and P3. Those two pull requests are the deliverable a recrui
 2. Run L1 to L3 locally. Set the threshold from the measured spread and record it.
 3. Push. Run P1 to P4. Link the two pull requests from the README.
 
-Step 2 may show that the judge's scores move too much for a pass rate of 100%; the threshold ADR is where that is settled. Step 3 may show that the federated subjects need a different form; I6 is where that is corrected.
+Step 2 may show that the judge's scores move too much for a pass rate of 100%; the threshold ADR is where that is settled. Step 3 may show that the federated subjects need a different form; I6 is where that is corrected. It did, on 2026-12-15: the first approved gate run was refused at sign-in (`AADSTS700213`, no matching federated identity record) because GitHub issued a subject with numeric ids and the trust held the name-only form. The configuration now reads the prefix from GitHub.
 
 ## Decisions still open
 
@@ -180,6 +185,6 @@ Step 2 may show that the judge's scores move too much for a pass rate of 100%; t
 |---|---|---|
 | D1 | Managed identity or Entra application | Built with a managed identity (A6) |
 | D2 | Template language | Terraform, at the product owner's direction on 2026-12-12 (ADR 0004). A Bicep version was built first and replaced before any deployment |
-| D3 | Region, answer model, judge model | Chosen after sign-in from what the subscription can deploy: a small current model to answer, a stronger one to judge, both generally available with a pinned version |
+| D3 | Region, answer model, judge model | Settled 2026-12-14 from the subscription's quota in `eastus2`, read with `az cognitiveservices usage list`. The limit was 0 for every `GlobalStandard` chat model from `gpt-5` up, so one deployment type could not serve both. Answer: `gpt-4.1-mini` version `2025-04-14`, `GlobalStandard` (limit 200); Azure lists it as Legacy, retiring 2027-04-14. Judge: `gpt-5.4-mini` version `2026-03-17`, `DataZoneStandard` (limit 200); generally available, retiring 2027-09-21. Prices were not read |
 | D4 | Resource kind: Azure OpenAI, or a Foundry resource | Azure OpenAI if the subscription can still create one, because its role is narrower; otherwise Foundry with *Cognitive Services User* |
 | D5 | A spending alert on the resource group | Not in this outcome; the capacity limit (A5) is the control |

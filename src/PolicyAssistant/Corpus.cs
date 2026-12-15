@@ -17,9 +17,13 @@ public sealed class Corpus
         }
 
         Passages = passages;
+        Sha256 = ContentHash.OfText(string.Join('\n', passages.Select(p => $"{p.Id}\n{p.Heading}\n{p.Text}")));
     }
 
     public IReadOnlyList<Passage> Passages { get; }
+
+    /// <summary>Identifies the corpus content in a report.</summary>
+    public string Sha256 { get; }
 
     /// <summary>Reads every Markdown file in a directory; each "## " section becomes one passage.</summary>
     public static Corpus LoadFromDirectory(string directory)

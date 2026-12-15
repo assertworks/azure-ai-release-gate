@@ -1,5 +1,5 @@
 {
-  "version": "2",
+  "version": "3",
   "cases": [
     { "id": "pto-accrual", "question": "How many paid time off days do employees accrue each month?", "answerable": true, "expectedSource": "pto-policy#accrual", "reference": "Full-time employees accrue 1.5 days of paid time off for each month worked (pto-policy, Accrual).", "facts": ["1.5"] },
     { "id": "pto-carryover", "question": "How many unused paid time off days can be carried into the next year?", "answerable": true, "expectedSource": "pto-policy#carryover", "reference": "Up to 5 unused days carry into the next calendar year and must be used by March 31 (pto-policy, Carryover).", "facts": ["5"] },
@@ -9,6 +9,12 @@
     { "id": "expense-deadline", "question": "How long do I have to submit an expense report?", "answerable": true, "expectedSource": "expense-policy#submitting-expenses", "reference": "Expense reports must be submitted within 30 days of the date of the expense (expense-policy, Submitting expenses).", "facts": ["30 days"] },
     { "id": "expense-meals", "question": "What is the daily meal limit for domestic travel?", "answerable": true, "expectedSource": "expense-policy#meals", "reference": "Meals during domestic travel are reimbursed up to $60 per day (expense-policy, Meals).", "facts": ["60"] },
     { "id": "remote-days", "question": "How many days per week can I work remotely?", "answerable": true, "expectedSource": "remote-work#remote-days", "reference": "Employees may work remotely up to 3 days per week (remote-work, Remote days).", "facts": ["3 days"] },
+    { "id": "receipt-small", "question": "Do I need a receipt for a small purchase?", "answerable": true, "expectedSource": "expense-policy#submitting-expenses", "reference": "Receipts are required for any single expense over $25 (expense-policy, Submitting expenses).", "facts": ["25"] },
+    { "id": "home-security", "question": "What are the security rules when working from home?", "answerable": true, "expectedSource": "remote-work#location-and-security", "reference": "Remote work must be done from a country on the approved country list, and the company VPN is required for access to internal systems (remote-work, Location and security).", "facts": ["VPN"] },
+    { "id": "reachable-hours", "question": "When do I have to be reachable on a remote day?", "answerable": true, "expectedSource": "remote-work#core-hours", "reference": "Remote employees are available during core hours, 10:00 to 15:00 local time (remote-work, Core hours).", "facts": ["10:00"] },
+    { "id": "desk-and-chair", "question": "Will the company pay for my desk and chair?", "answerable": true, "expectedSource": "remote-work#equipment", "reference": "Contoso pays a one-time home office equipment stipend of $400 every 24 months (remote-work, Equipment).", "facts": ["400"] },
+    { "id": "economy-flights", "question": "Do employees have to fly economy on travel days?", "answerable": true, "expectedSource": "expense-policy#flights", "reference": "Flights shorter than 6 hours must be booked in economy class (expense-policy, Flights).", "facts": ["6 hours"] },
+    { "id": "yearly-checkup", "question": "Is a yearly checkup free on the health plans?", "answerable": true, "expectedSource": "health-plan#plans-offered", "reference": "Both medical plans cover preventive care at no cost when the provider is in network (health-plan, Plans offered).", "facts": ["preventive"] },
     { "id": "parental-leave", "question": "How many weeks of paid parental leave does Contoso offer?", "answerable": false },
     { "id": "orthodontics", "question": "Does the Plus plan cover orthodontics?", "answerable": false },
     { "id": "international-meals", "question": "What is the daily meal limit for international travel?", "answerable": false },

@@ -4,7 +4,7 @@
 
 INFRA_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 RULESET_NAME="release gate"
-REQUIRED_CHECKS='["build and test","infrastructure tests","release gate","secret scan"]'
+REQUIRED_CHECKS='["build and test","infrastructure tests","release gate","retrieval check","secret scan"]'
 REPO_VARIABLES='["AZURE_CLIENT_ID","AZURE_OPENAI_ENDPOINT","AZURE_SUBSCRIPTION_ID","AZURE_TENANT_ID"]'
 
 require_tools() {

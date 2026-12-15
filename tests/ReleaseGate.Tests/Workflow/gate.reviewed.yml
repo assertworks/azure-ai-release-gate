@@ -1,0 +1,156 @@
+name: gate
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: build and test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+      - name: Run the tests
+        run: dotnet test AiReleaseGate.slnx --configuration Release --logger "trx;LogFileName=results.trx" --results-directory artifacts/tests
+      - name: Refuse a run in which tests were left out
+        # dotnet test exits 0 when a build setting filters tests out or drops a test file.
+        env:
+          MIN_PASSED: 84
+          MUST_PASS: ReleaseGate.Tests.WorkflowTests.The_workflow_is_byte_for_byte_the_reviewed_copy_and_is_the_only_workflow
+        run: |
+          results=artifacts/tests/results.trx
+          passed="$(grep -o '<UnitTestResult [^>]*' "$results" | grep -c 'outcome="Passed"' || true)"
+          if [ "${passed:-0}" -lt "$MIN_PASSED" ]; then
+            echo "::error::${passed:-0} tests passed; at least $MIN_PASSED must."
+            exit 1
+          fi
+          named="$(grep -o '<UnitTestResult [^>]*' "$results" | grep -F "testName=\"$MUST_PASS\"" | grep -c 'outcome="Passed"' || true)"
+          if [ "${named:-0}" -ne 1 ]; then
+            echo "::error::$MUST_PASS did not run and pass."
+            exit 1
+          fi
+          echo "$passed tests passed, the workflow test among them."
+
+  infrastructure:
+    name: infrastructure tests
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: infra
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: 1.17.3
+      - name: Check formatting
+        run: terraform fmt -check -recursive
+      - name: Validate the configuration
+        run: terraform init -input=false -lockfile=readonly && terraform validate
+      - name: Test the design against mocked providers (no account, nothing created)
+        run: terraform test
+
+  secret-scan:
+    name: secret scan
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      # The scanner's own release, pinned by version and checksum. The scanning action stops
+      # without a license key in this repository; the binary asks for none, so the job stores no secret.
+      - name: Scan the full history for credentials
+        env:
+          GITLEAKS_VERSION: 8.30.1
+          GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+        run: |
+          set -euo pipefail
+          archive="$RUNNER_TEMP/gitleaks.tar.gz"
+          curl --silent --show-error --fail --location --output "$archive" \
+            "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          echo "${GITLEAKS_SHA256}  ${archive}" | sha256sum --check --strict
+          tar --extract --gzip --file "$archive" --directory "$RUNNER_TEMP" gitleaks
+          "$RUNNER_TEMP/gitleaks" git --no-banner --redact .
+
+  retrieval-check:
+    name: retrieval check
+    runs-on: ubuntu-latest
+    # No model, no sign-in and no approval: this job can run on any pull request, a fork's included.
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+      - name: Check that each golden question retrieves the passage that answers it
+        env:
+          GATE_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: dotnet run --project src/ReleaseGate --configuration Release -- retrieval --out artifacts/retrieval
+      - name: Publish the decision
+        if: always()
+        run: |
+          if [ -f artifacts/retrieval/retrieval-report.md ]; then
+            cat artifacts/retrieval/retrieval-report.md >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "Retrieval not evaluated: no report was written, so nothing is released." >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: retrieval-report
+          path: artifacts/retrieval
+          if-no-files-found: warn
+
+  release-gate:
+    name: release gate
+    needs: [test, retrieval-check]
+    runs-on: ubuntu-latest
+    # Waits for the approver. Azure trusts this environment and nothing else in the repository.
+    environment: release-gate
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+      - name: Sign in to Azure as the workflow identity (no stored key)
+        uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: Evaluate the golden dataset against the live model
+        env:
+          AZURE_OPENAI_ENDPOINT: ${{ vars.AZURE_OPENAI_ENDPOINT }}
+          GATE_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: dotnet run --project src/ReleaseGate --configuration Release -- run --out artifacts/gate
+      - name: Publish the decision
+        if: always()
+        run: |
+          if [ -f artifacts/gate/gate-report.md ]; then
+            cat artifacts/gate/gate-report.md >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "Gate not evaluated: no report was written, so nothing is released." >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: gate-report
+          path: artifacts/gate
+          if-no-files-found: warn

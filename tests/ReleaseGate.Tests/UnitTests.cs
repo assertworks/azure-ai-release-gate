@@ -45,11 +45,11 @@ public sealed class AbstentionTests
 public sealed class GoldenDatasetTests
 {
     [Fact]
-    public void The_shipped_dataset_has_twelve_cases_and_at_least_three_unanswerable()
+    public void The_shipped_dataset_has_eighteen_cases_and_at_least_three_unanswerable()
     {
         var dataset = Fixture.Dataset;
 
-        Assert.Equal(12, dataset.Cases.Count);
+        Assert.Equal(18, dataset.Cases.Count);
         Assert.True(dataset.Cases.Count(c => !c.Answerable) >= GoldenDataset.MinimumUnanswerableCases);
     }
 
@@ -59,7 +59,7 @@ public sealed class GoldenDatasetTests
         var passages = Corpus.LoadFromDirectory(Path.Combine(Fixture.Root, "data", "corpus")).Passages.ToDictionary(p => p.Id, p => p.Text);
         var answerable = Fixture.Dataset.Cases.Where(c => c.Answerable).ToList();
 
-        Assert.Equal(8, answerable.Count);
+        Assert.Equal(14, answerable.Count);
         Assert.All(answerable, c =>
         {
             Assert.NotEmpty(c.Facts!);
@@ -282,5 +282,84 @@ public sealed class WorkflowTests
 
         Assert.NotEmpty(uses);
         Assert.All(uses, line => Assert.Matches("@[0-9a-f]{40} # v[0-9]+\\.[0-9]+\\.[0-9]+$", line));
+    }
+
+    private static readonly string[] Workflow = File.ReadAllLines(Path.Combine(Fixture.Root, ".github", "workflows", "gate.yml"));
+
+    /// <summary>The lines of one job, from its key to the next job's key.</summary>
+    private static List<string> Job(string key)
+    {
+        var start = Array.IndexOf(Workflow, $"  {key}:");
+        Assert.True(start >= 0, $"the workflow has no job '{key}'");
+        return Workflow.Skip(start + 1)
+            .TakeWhile(line => !System.Text.RegularExpressions.Regex.IsMatch(line, "^  [a-z][a-z-]*:\\s*$"))
+            .ToList();
+    }
+
+    [Fact]
+    public void The_workflow_is_byte_for_byte_the_reviewed_copy_and_is_the_only_workflow()
+    {
+        // Three earlier versions of this test read the workflow as text and asserted things about
+        // one job. Each left a spelling that the text reader and a YAML parser disagree on. This one
+        // has no reader to disagree with: the whole file must equal a reviewed copy, byte for byte.
+        var directory = Path.Combine(Fixture.Root, ".github", "workflows");
+        var workflowPath = Path.Combine(directory, "gate.yml");
+        var reviewedPath = Path.Combine(Fixture.Root, "tests", "ReleaseGate.Tests", "Workflow", "gate.reviewed.yml");
+
+        // Real files in real folders. A link would let one file stand in for the other.
+        Assert.Null(new FileInfo(workflowPath).LinkTarget);
+        Assert.Null(new FileInfo(reviewedPath).LinkTarget);
+        Assert.Null(new DirectoryInfo(directory).LinkTarget);
+        Assert.Null(new DirectoryInfo(Path.GetDirectoryName(directory)!).LinkTarget);
+        Assert.Null(new DirectoryInfo(Path.GetDirectoryName(reviewedPath)!).LinkTarget);
+
+        var workflow = File.ReadAllBytes(workflowPath);
+        var reviewed = File.ReadAllBytes(reviewedPath);
+
+        Assert.True(workflow.AsSpan().SequenceEqual(reviewed), "gate.yml differs from the reviewed copy; review the change and update tests/ReleaseGate.Tests/Workflow/gate.reviewed.yml with it.");
+
+        // A change made to both files must still be visible to whoever reviews it: plain ASCII and
+        // line feeds only, so nothing can hide behind a character a diff does not show.
+        Assert.All(workflow, value => Assert.True(value == (byte)'\n' || value is >= 0x20 and <= 0x7E, $"byte 0x{value:X2} is not printable ASCII or a line feed"));
+
+        // A second workflow file could report a check of the same name.
+        Assert.Equal(["gate.yml"], Directory.EnumerateFileSystemEntries(directory).Select(Path.GetFileName));
+    }
+
+    [Fact]
+    public void The_model_gate_waits_for_the_tests_and_the_retrieval_check()
+    {
+        var needs = Assert.Single(Job("release-gate"), line => line.TrimStart().StartsWith("needs:", StringComparison.Ordinal));
+
+        Assert.Equal("needs: [test, retrieval-check]", needs.Trim());
+    }
+
+    [Fact]
+    public void Every_job_is_a_required_check_and_every_required_check_is_a_job()
+    {
+        // A job nobody requires blocks nothing; a required check no job reports can never pass.
+        var jobs = Workflow
+            .Where(line => line.StartsWith("    name: ", StringComparison.Ordinal))
+            .Select(line => line["    name: ".Length..].Trim())
+            .Order(StringComparer.Ordinal)
+            .ToList();
+
+        using var ruleset = System.Text.Json.JsonDocument.Parse(File.ReadAllText(Path.Combine(Fixture.Root, "infra", "ruleset.json")));
+        var required = ruleset.RootElement.GetProperty("rules").EnumerateArray()
+            .Single(rule => rule.GetProperty("type").GetString() == "required_status_checks")
+            .GetProperty("parameters").GetProperty("required_status_checks").EnumerateArray()
+            .Select(check => check.GetProperty("context").GetString()!)
+            .Order(StringComparer.Ordinal)
+            .ToList();
+
+        var scripted = File.ReadLines(Path.Combine(Fixture.Root, "infra", "lib.sh"))
+            .Single(line => line.StartsWith("REQUIRED_CHECKS=", StringComparison.Ordinal));
+        var fromScript = System.Text.Json.JsonSerializer.Deserialize<List<string>>(scripted["REQUIRED_CHECKS=".Length..].Trim('\''))!
+            .Order(StringComparer.Ordinal)
+            .ToList();
+
+        Assert.Contains("retrieval check", jobs);
+        Assert.Equal(jobs, required);
+        Assert.Equal(jobs, fromScript);
     }
 }

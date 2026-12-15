@@ -19,7 +19,26 @@ jobs:
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           global-json-file: global.json
-      - run: dotnet test AiReleaseGate.slnx --configuration Release
+      - name: Run the tests
+        run: dotnet test AiReleaseGate.slnx --configuration Release --logger "trx;LogFileName=results.trx" --results-directory artifacts/tests
+      - name: Refuse a run in which tests were left out
+        # dotnet test exits 0 when a build setting filters tests out or drops a test file.
+        env:
+          MIN_PASSED: 84
+          MUST_PASS: ReleaseGate.Tests.WorkflowTests.The_workflow_is_byte_for_byte_the_reviewed_copy_and_is_the_only_workflow
+        run: |
+          results=artifacts/tests/results.trx
+          passed="$(grep -o '<UnitTestResult [^>]*' "$results" | grep -c 'outcome="Passed"' || true)"
+          if [ "${passed:-0}" -lt "$MIN_PASSED" ]; then
+            echo "::error::${passed:-0} tests passed; at least $MIN_PASSED must."
+            exit 1
+          fi
+          named="$(grep -o '<UnitTestResult [^>]*' "$results" | grep -F "testName=\"$MUST_PASS\"" | grep -c 'outcome="Passed"' || true)"
+          if [ "${named:-0}" -ne 1 ]; then
+            echo "::error::$MUST_PASS did not run and pass."
+            exit 1
+          fi
+          echo "$passed tests passed, the workflow test among them."
 
   infrastructure:
     name: infrastructure tests
@@ -49,14 +68,54 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+      # The scanner's own release, pinned by version and checksum. The scanning action stops
+      # without a license key in this repository; the binary asks for none, so the job stores no secret.
       - name: Scan the full history for credentials
-        uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e # v3.0.0
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITLEAKS_VERSION: 8.30.1
+          GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+        run: |
+          set -euo pipefail
+          archive="$RUNNER_TEMP/gitleaks.tar.gz"
+          curl --silent --show-error --fail --location --output "$archive" \
+            "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          echo "${GITLEAKS_SHA256}  ${archive}" | sha256sum --check --strict
+          tar --extract --gzip --file "$archive" --directory "$RUNNER_TEMP" gitleaks
+          "$RUNNER_TEMP/gitleaks" git --no-banner --redact .
+
+  retrieval-check:
+    name: retrieval check
+    runs-on: ubuntu-latest
+    # No model, no sign-in and no approval: this job can run on any pull request, a fork's included.
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+      - name: Check that each golden question retrieves the passage that answers it
+        env:
+          GATE_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: dotnet run --project src/ReleaseGate --configuration Release -- retrieval --out artifacts/retrieval
+      - name: Publish the decision
+        if: always()
+        run: |
+          if [ -f artifacts/retrieval/retrieval-report.md ]; then
+            cat artifacts/retrieval/retrieval-report.md >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "Retrieval not evaluated: no report was written, so nothing is released." >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: retrieval-report
+          path: artifacts/retrieval
+          if-no-files-found: warn
 
   release-gate:
     name: release gate
-    needs: test
+    needs: [test, retrieval-check]
     runs-on: ubuntu-latest
     # Waits for the approver. Azure trusts this environment and nothing else in the repository.
     environment: release-gate

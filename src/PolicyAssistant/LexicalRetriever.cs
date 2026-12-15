@@ -1,6 +1,18 @@
 namespace PolicyAssistant;
 
 /// <summary>
+/// The ranking steps of the retriever. Every step is on in the shipped retriever. A test switches
+/// one off to seed a defect and see whether the retrieval check notices.
+/// </summary>
+internal sealed record RetrieverBehavior(
+    bool FoldPlurals = true,
+    bool IndexHeadings = true,
+    bool RemoveStopWords = true,
+    bool WeightByRarity = true,
+    bool StrongestFirst = true,
+    int? ReturnAtMost = null);
+
+/// <summary>
 /// In-memory BM25 retrieval over the corpus. Deterministic: the same question always
 /// returns the same passages in the same order, so retrieval never adds noise to a gate run.
 /// </summary>
@@ -20,12 +32,20 @@ public sealed class LexicalRetriever
     private readonly Dictionary<string, double> _inverseDocumentFrequency = new(StringComparer.Ordinal);
     private readonly double _averageLength;
 
+    private readonly RetrieverBehavior _behavior;
+
     public LexicalRetriever(Corpus corpus)
+        : this(corpus, new RetrieverBehavior())
     {
+    }
+
+    internal LexicalRetriever(Corpus corpus, RetrieverBehavior behavior)
+    {
+        _behavior = behavior;
         var documentFrequency = new Dictionary<string, int>(StringComparer.Ordinal);
         foreach (var passage in corpus.Passages)
         {
-            var tokens = Tokenize($"{passage.Heading} {passage.Text}").ToList();
+            var tokens = Tokenize(behavior.IndexHeadings ? $"{passage.Heading} {passage.Text}" : passage.Text).ToList();
             var terms = tokens.GroupBy(t => t, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.Count(), StringComparer.Ordinal);
             _index.Add((passage, terms, tokens.Count));
             foreach (var term in terms.Keys)
@@ -44,11 +64,13 @@ public sealed class LexicalRetriever
     public IReadOnlyList<Passage> Retrieve(string question, int topK)
     {
         var queryTerms = Tokenize(question).Distinct(StringComparer.Ordinal).ToList();
-        return _index
-            .Select(entry => (entry.Passage, Score: Score(queryTerms, entry.Terms, entry.Length)))
-            .OrderByDescending(scored => scored.Score)
+        var scored = _index.Select(entry => (entry.Passage, Score: Score(queryTerms, entry.Terms, entry.Length)));
+        var ranked = _behavior.StrongestFirst
+            ? scored.OrderByDescending(entry => entry.Score)
+            : scored.OrderBy(entry => entry.Score);
+        return ranked
             .ThenBy(scored => scored.Passage.Id, StringComparer.Ordinal)
-            .Take(topK)
+            .Take(Math.Min(topK, _behavior.ReturnAtMost ?? topK))
             .Select(scored => scored.Passage)
             .ToList();
     }
@@ -64,21 +86,21 @@ public sealed class LexicalRetriever
             }
 
             var normalized = frequency * (K1 + 1) / (frequency + (K1 * (1 - B + (B * length / _averageLength))));
-            score += _inverseDocumentFrequency[term] * normalized;
+            score += (_behavior.WeightByRarity ? _inverseDocumentFrequency[term] : 1.0) * normalized;
         }
 
         return score;
     }
 
-    private static IEnumerable<string> Tokenize(string text)
+    private IEnumerable<string> Tokenize(string text)
     {
         foreach (var raw in text.ToLowerInvariant().Split(
                      [' ', '\t', '\n', '\r', '.', ',', '?', '!', ':', ';', '(', ')', '\'', '"', '-', '/'],
                      StringSplitOptions.RemoveEmptyEntries))
         {
             // Crude plural folding: "days" and "day" must match.
-            var token = raw.Length > 3 && raw.EndsWith('s') ? raw[..^1] : raw;
-            if (!StopWords.Contains(token))
+            var token = _behavior.FoldPlurals && raw.Length > 3 && raw.EndsWith('s') ? raw[..^1] : raw;
+            if (!_behavior.RemoveStopWords || !StopWords.Contains(token))
             {
                 yield return token;
             }

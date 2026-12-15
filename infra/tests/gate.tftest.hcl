@@ -42,13 +42,20 @@ mock_provider "github" {
       visibility = "public"
     }
   }
+  # What GitHub answers for a repository created after 2026-07-15: the subject it issues
+  # carries the owner's and the repository's numeric ids.
+  mock_data "github_rest_api" {
+    defaults = {
+      body = "{\"use_default\":true,\"use_immutable_subject\":true,\"sub_claim_prefix\":\"repo:example-owner@1001/example-repo@2002\"}"
+    }
+  }
 }
 
 variables {
   repository   = "example-owner/example-repo"
   location     = "eastus2"
-  answer_model = { name = "answer-model", version = "2026-01-01" }
-  judge_model  = { name = "judge-model", version = "2026-02-02" }
+  answer_model = { name = "answer-model", version = "2026-01-01", deployment_type = "GlobalStandard" }
+  judge_model  = { name = "judge-model", version = "2026-02-02", deployment_type = "DataZoneStandard" }
 }
 
 run "the_model_resource_accepts_no_key" { # A2, I1
@@ -85,10 +92,21 @@ run "both_deployments_are_pinned_and_capped" { # A3, A4, A5, I4
   }
 }
 
+run "each_deployment_takes_its_own_deployment_type" { # A3, A4
+  assert {
+    condition     = azurerm_cognitive_deployment.answer.sku[0].name == "GlobalStandard"
+    error_message = "The answer deployment must use the deployment type its model was given."
+  }
+  assert {
+    condition     = azurerm_cognitive_deployment.judge.sku[0].name == "DataZoneStandard"
+    error_message = "The judge deployment must use its own deployment type: quota is granted per model and type."
+  }
+}
+
 run "only_the_approved_environment_of_this_repository_can_sign_in" { # A6, A7, I6
   assert {
-    condition     = azurerm_federated_identity_credential.gate_environment.subject == "repo:example-owner/example-repo:environment:release-gate"
-    error_message = "Only a job in this repository's release-gate environment may sign in: no pull-request subject, no branch subject."
+    condition     = azurerm_federated_identity_credential.gate_environment.subject == "repo:example-owner@1001/example-repo@2002:environment:release-gate"
+    error_message = "Only a job in this repository's release-gate environment may sign in, under the subject GitHub issues for it: no pull-request subject, no branch subject."
   }
   assert {
     condition     = azurerm_federated_identity_credential.gate_environment.issuer == "https://token.actions.githubusercontent.com" && one(azurerm_federated_identity_credential.gate_environment.audience) == "api://AzureADTokenExchange"
@@ -98,6 +116,65 @@ run "only_the_approved_environment_of_this_repository_can_sign_in" { # A6, A7, I
     condition     = azurerm_federated_identity_credential.gate_environment.user_assigned_identity_id == azurerm_user_assigned_identity.pipeline.id
     error_message = "The credential belongs to the pipeline identity."
   }
+}
+
+run "the_trusted_subject_is_the_one_github_reports" { # A7, I6
+  # The prefix is read from GitHub, never built from the repository's name: GitHub decides
+  # its form, and a subject Azure does not hold is a sign-in that fails.
+  override_data {
+    target = data.github_rest_api.oidc_subject
+    values = {
+      body = "{\"use_default\":true,\"use_immutable_subject\":true,\"sub_claim_prefix\":\"repo:example-owner@3003/example-repo@4004\"}"
+    }
+  }
+  assert {
+    condition     = azurerm_federated_identity_credential.gate_environment.subject == "repo:example-owner@3003/example-repo@4004:environment:release-gate"
+    error_message = "The trusted subject must start with the prefix GitHub reports for the repository."
+  }
+}
+
+run "a_customized_subject_gets_no_azure_trust" { # A7
+  # With a customized template the subject is no longer prefix, then environment,
+  # so the trust written here would match nothing or the wrong thing.
+  command = plan
+
+  # The prefix is right, so only the customized template can refuse this plan.
+  override_data {
+    target = data.github_rest_api.oidc_subject
+    values = {
+      body = "{\"use_default\":false,\"include_claim_keys\":[\"repo\",\"context\"],\"sub_claim_prefix\":\"repo:example-owner@1001/example-repo@2002\"}"
+    }
+  }
+
+  expect_failures = [azurerm_federated_identity_credential.gate_environment]
+}
+
+run "another_repositorys_subject_gets_no_azure_trust" { # A7
+  # GitHub answers for the repository it resolves the name to. After a rename or a transfer
+  # that could be a different one, and its jobs must not be the ones Azure trusts.
+  command = plan
+
+  override_data {
+    target = data.github_rest_api.oidc_subject
+    values = {
+      body = "{\"use_default\":true,\"use_immutable_subject\":true,\"sub_claim_prefix\":\"repo:example-owner@1001/other-repo@5005\"}"
+    }
+  }
+
+  expect_failures = [azurerm_federated_identity_credential.gate_environment]
+}
+
+run "an_answer_with_no_prefix_gets_no_azure_trust" { # A7
+  command = plan
+
+  override_data {
+    target = data.github_rest_api.oidc_subject
+    values = {
+      body = "{\"use_default\":true,\"use_immutable_subject\":true}"
+    }
+  }
+
+  expect_failures = [azurerm_federated_identity_credential.gate_environment]
 }
 
 run "no_run_reaches_azure_without_an_approval" { # A8
@@ -224,4 +301,20 @@ run "a_capacity_above_the_ceiling_is_refused" {
     capacity = 500
   }
   expect_failures = [var.capacity]
+}
+
+run "a_deployment_type_billed_for_reserved_capacity_is_refused" { # A5
+  command = plan
+  variables {
+    judge_model = { name = "judge-model", version = "2026-02-02", deployment_type = "ProvisionedManaged" }
+  }
+  expect_failures = [var.judge_model]
+}
+
+run "an_answer_deployment_type_billed_for_reserved_capacity_is_refused" { # A5
+  command = plan
+  variables {
+    answer_model = { name = "answer-model", version = "2026-01-01", deployment_type = "GlobalProvisionedManaged" }
+  }
+  expect_failures = [var.answer_model]
 }

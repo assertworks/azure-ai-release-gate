@@ -119,7 +119,7 @@ public static class GateRun
 
     public static async Task<EvidenceReport> ExecuteAsync(GateRunInputs inputs, CancellationToken cancellationToken = default)
     {
-        var dataset = GoldenDataset.Load(Path.Combine(inputs.RepoRoot, "data", "golden", "golden-v2.json"));
+        var dataset = GoldenDataset.Load(GoldenDataset.PathIn(inputs.RepoRoot));
         var policy = inputs.PolicyOverride ?? GatePolicy.Load(Path.Combine(inputs.RepoRoot, "gate", "policy.json"));
         var prompt = inputs.PromptOverride ?? SystemPrompt.Load(Path.Combine(inputs.RepoRoot, "prompts", "answer.system.md"));
         var corpus = Corpus.LoadFromDirectory(Path.Combine(inputs.RepoRoot, "data", "corpus"));

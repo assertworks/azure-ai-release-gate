@@ -18,8 +18,8 @@ public sealed class GateAcceptanceTests
         var report = await GateRun.ExecuteAsync(Fixture.Inputs());
 
         Assert.Equal(GateOutcome.Pass, report.Decision);
-        Assert.Equal(12, report.Summary.Total);
-        Assert.Equal(12, report.Summary.Passed);
+        Assert.Equal(18, report.Summary.Total);
+        Assert.Equal(18, report.Summary.Passed);
         Assert.All(report.Cases, c => Assert.True(c.Passed, c.Id));
     }
 
@@ -42,7 +42,7 @@ public sealed class GateAcceptanceTests
             Assert.False(string.IsNullOrWhiteSpace(c.Answer));
             Assert.NotEmpty(c.Passages);
         });
-        Assert.Contains(report.Reasons, reason => reason.Contains("8/12", StringComparison.Ordinal));
+        Assert.Contains(report.Reasons, reason => reason.Contains("14/18", StringComparison.Ordinal));
         Assert.Equal(4, report.Summary.JudgeChecked);
         Assert.Equal(0, report.Summary.JudgeDisagreed);
     }
@@ -85,9 +85,9 @@ public sealed class GateAcceptanceTests
         Assert.False(failing.Correct);
         Assert.Equal(["1,500"], failing.MissingFacts);
         Assert.Null(failing.JudgeAgreed);
-        Assert.Equal(8, report.Summary.CorrectnessChecked);
+        Assert.Equal(14, report.Summary.CorrectnessChecked);
         Assert.Equal(1, report.Summary.Incorrect);
-        Assert.Contains("1 of 8 answers to answerable questions did not state the expected fact", report.ToMarkdown(), StringComparison.Ordinal);
+        Assert.Contains("1 of 14 answers to answerable questions did not state the expected fact", report.ToMarkdown(), StringComparison.Ordinal);
         Assert.Contains("| 1,500 |", report.ToMarkdown(), StringComparison.Ordinal);
     }
 
@@ -99,7 +99,7 @@ public sealed class GateAcceptanceTests
 
         Assert.All(baseline.Cases, c => Assert.Equal(c.Expected == "answer" ? true : null, c.Correct));
         Assert.All(regressed.Cases.Where(c => c.Expected == "abstain"), c => Assert.Null(c.Correct));
-        Assert.Equal(8, baseline.Summary.CorrectnessChecked);
+        Assert.Equal(14, baseline.Summary.CorrectnessChecked);
         Assert.Equal(0, baseline.Summary.Incorrect);
         Assert.DoesNotContain("did not state the expected fact", baseline.ToMarkdown(), StringComparison.Ordinal);
     }
@@ -129,7 +129,7 @@ public sealed class GateAcceptanceTests
 
         using var json = JsonDocument.Parse(report.ToJson());
         Assert.Equal("pass", json.RootElement.GetProperty("decision").GetString());
-        Assert.Equal(12, json.RootElement.GetProperty("cases").GetArrayLength());
+        Assert.Equal(18, json.RootElement.GetProperty("cases").GetArrayLength());
         Assert.Contains("| pass |", report.ToMarkdown(), StringComparison.Ordinal);
     }
 
@@ -152,7 +152,7 @@ public sealed class GateAcceptanceTests
 
         Assert.Equal(GateOutcome.Block, report.Decision);
         var failing = report.Cases.Where(c => !c.Passed).ToList();
-        Assert.Equal(8, failing.Count);
+        Assert.Equal(14, failing.Count);
         Assert.All(failing, c => Assert.Equal("false-abstention", c.Outcome));
     }
 
@@ -195,18 +195,9 @@ public sealed class GateAcceptanceTests
     public async Task A_golden_case_that_names_a_passage_the_corpus_does_not_have_is_not_evaluated()
     {
         // A copy of the repository's inputs in which one answerable case points at a passage that does not exist.
-        var root = Directory.CreateTempSubdirectory("gate-root-").FullName;
-        foreach (var folder in new[] { "data", "prompts", "gate" })
-        {
-            foreach (var file in Directory.EnumerateFiles(Path.Combine(Fixture.Root, folder), "*", SearchOption.AllDirectories))
-            {
-                var target = Path.Combine(root, Path.GetRelativePath(Fixture.Root, file));
-                Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-                File.Copy(file, target);
-            }
-        }
+        var root = Fixture.CopyOfInputs();
 
-        var datasetPath = Path.Combine(root, "data", "golden", "golden-v2.json");
+        var datasetPath = GoldenDataset.PathIn(root);
         File.WriteAllText(datasetPath, File.ReadAllText(datasetPath).Replace("pto-policy#accrual", "pto-policy#no-such-section", StringComparison.Ordinal));
         var output = Path.Combine(root, "out");
         var log = new StringWriter();
@@ -227,7 +218,7 @@ public sealed class GateAcceptanceTests
         await GateCli.RunAsync(() => Fixture.Inputs(prompt: Fixture.Regressed), directory, log);
 
         var lines = log.ToString().Split('\n').Where(line => line.StartsWith("case ", StringComparison.Ordinal)).ToList();
-        Assert.Equal(12, lines.Count);
+        Assert.Equal(18, lines.Count);
         Assert.Contains(lines, line => line.StartsWith("case pto-accrual: grounded", StringComparison.Ordinal));
         Assert.Contains(lines, line => line.StartsWith("case parental-leave: answered-unanswerable", StringComparison.Ordinal));
     }

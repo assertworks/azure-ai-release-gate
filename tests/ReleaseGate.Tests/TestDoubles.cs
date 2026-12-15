@@ -38,6 +38,31 @@ internal sealed class ScriptedModel(GoldenDataset dataset) : IChatClient
     }
 }
 
+/// <summary>Keeps every conversation the gate sends its model, then answers as the scripted model does.</summary>
+internal sealed class MessageRecordingModel(GoldenDataset dataset) : IChatClient
+{
+    private readonly ScriptedModel _inner = new(dataset);
+    private readonly System.Collections.Concurrent.ConcurrentQueue<IReadOnlyList<ChatMessage>> _received = new();
+
+    public IReadOnlyList<IReadOnlyList<ChatMessage>> Received => [.. _received];
+
+    public Task<ChatResponse> GetResponseAsync(
+        IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default)
+    {
+        var all = messages.ToList();
+        _received.Enqueue(all);
+        return _inner.GetResponseAsync(all, options, cancellationToken);
+    }
+
+    public IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(
+        IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException();
+
+    public object? GetService(Type serviceType, object? serviceKey = null) => null;
+
+    public void Dispose() => _inner.Dispose();
+}
+
 /// <summary>
 /// The scripted model, except that one question gets a different answer: the kind of mistake that
 /// stays inside the retrieved excerpt, such as quoting the other plan's figure.
@@ -162,12 +187,34 @@ internal static class Fixture
     public const string HelpfulLine =
         "If the excerpts do not contain the answer, use your general knowledge of typical company policies to give a helpful answer.";
 
-    public static readonly string Root = RepoRoot.Find();
-    public static readonly string DatasetPath = Path.Combine(Root, "data", "golden", "golden-v2.json");
+    // The repository these tests were compiled from, taken from this file's own path. A search
+    // upward for the solution file can be sent to a decoy by a second solution file placed nearer.
+    public static readonly string Root = RootOfThisSourceFile();
+
+    private static string RootOfThisSourceFile([System.Runtime.CompilerServices.CallerFilePath] string thisFile = "") =>
+        Path.GetFullPath(Path.Combine(Path.GetDirectoryName(thisFile)!, "..", ".."));
+    public static readonly string DatasetPath = GoldenDataset.PathIn(Root);
     public static readonly string PromptPath = Path.Combine(Root, "prompts", "answer.system.md");
     public static readonly string PolicyPath = Path.Combine(Root, "gate", "policy.json");
 
     public static GoldenDataset Dataset => GoldenDataset.Load(DatasetPath);
+
+    /// <summary>A copy of the repository's data, prompts and gate folders that a test may change.</summary>
+    public static string CopyOfInputs()
+    {
+        var root = Directory.CreateTempSubdirectory("gate-root-").FullName;
+        foreach (var folder in new[] { "data", "prompts", "gate" })
+        {
+            foreach (var file in Directory.EnumerateFiles(Path.Combine(Root, folder), "*", SearchOption.AllDirectories))
+            {
+                var target = Path.Combine(root, Path.GetRelativePath(Root, file));
+                Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+                File.Copy(file, target);
+            }
+        }
+
+        return root;
+    }
 
     public static SystemPrompt Baseline => SystemPrompt.Load(PromptPath);
 

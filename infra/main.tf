@@ -13,6 +13,14 @@ locals {
 
   inference_role = "Cognitive Services OpenAI User" # call the models, nothing else
 
+  # GitHub's own statement of the subject it issues for this repository's jobs.
+  oidc_subject   = jsondecode(data.github_rest_api.oidc_subject.body)
+  subject_prefix = try(local.oidc_subject.sub_claim_prefix, "")
+
+  # The prefix must name this repository: its owner and its name, each alone or followed
+  # by @ and a numeric id. A dot is the only character a name may hold that a pattern reads specially.
+  subject_prefix_pattern = "^repo:${replace(lower(split("/", var.repository)[0]), ".", "\\.")}(@[0-9]+)?/${replace(lower(local.repository_name), ".", "\\.")}(@[0-9]+)?$"
+
   # Identifiers and an address. None of them can sign in on its own.
   workflow_settings = {
     AZURE_CLIENT_ID       = azurerm_user_assigned_identity.pipeline.client_id
@@ -51,7 +59,7 @@ resource "azurerm_cognitive_deployment" "answer" {
   }
 
   sku {
-    name     = var.deployment_sku
+    name     = var.answer_model.deployment_type
     capacity = var.capacity
   }
 }
@@ -68,7 +76,7 @@ resource "azurerm_cognitive_deployment" "judge" {
   }
 
   sku {
-    name     = var.deployment_sku
+    name     = var.judge_model.deployment_type
     capacity = var.capacity
   }
 
@@ -90,7 +98,7 @@ resource "azurerm_federated_identity_credential" "gate_environment" {
   name                      = "github-release-gate-environment"
   user_assigned_identity_id = azurerm_user_assigned_identity.pipeline.id
   issuer                    = "https://token.actions.githubusercontent.com"
-  subject                   = "repo:${var.repository}:environment:${github_repository_environment.gate.environment}"
+  subject                   = "${local.subject_prefix}:environment:${github_repository_environment.gate.environment}"
   audience                  = ["api://AzureADTokenExchange"]
 
   lifecycle {
@@ -101,11 +109,33 @@ resource "azurerm_federated_identity_credential" "gate_environment" {
       condition     = data.github_repository.gate.visibility == "public"
       error_message = "The repository is not public, so its release-gate environment cannot require an approval. Make it public before creating the Azure trust."
     }
+
+    # The subject above is GitHub's default form: the prefix, then the environment.
+    precondition {
+      condition     = try(local.oidc_subject.use_default, false)
+      error_message = "GitHub does not report a default subject for this repository: its subject template is customized. The trust is written for the default form only."
+    }
+
+    # GitHub answers for the repository the name resolves to, which after a rename or a
+    # transfer can be another one. Only this repository's jobs may be trusted.
+    precondition {
+      condition     = can(regex(local.subject_prefix_pattern, lower(local.subject_prefix)))
+      error_message = "The subject prefix GitHub reports does not name this repository, or the answer holds no prefix. No trust is created for it."
+    }
   }
 }
 
 data "github_repository" "gate" {
   full_name = var.repository
+}
+
+# The subject prefix is read from GitHub, not built from the repository's name. For a
+# repository created after 2026-07-15 it carries the owner's and the repository's numeric
+# ids (repo:owner@id/name@id), and a trust written for the name alone matches no token.
+# https://docs.github.com/en/actions/reference/security/oidc
+# https://docs.github.com/en/rest/actions/oidc
+data "github_rest_api" "oidc_subject" {
+  endpoint = "repos/${var.repository}/actions/oidc/customization/sub"
 }
 
 data "github_user" "approver" {
