@@ -18,9 +18,9 @@ Times are UTC. "Gate" is the `release gate` job, the only job that signs in to A
 | 4 | [49425899314](https://github.com/assertworks/azure-ai-release-gate/actions/runs/49425899314) | Pull request 3 (Dependabot) | `4433e37` | 00:06:27 | passed | passed | failed | not in this workflow | failed at sign-in |
 | 5 | [49426087407](https://github.com/assertworks/azure-ai-release-gate/actions/runs/49426087407) | [Pull request 4](https://github.com/assertworks/azure-ai-release-gate/pull/4) | `945597d` | 00:07:36 | passed | passed | failed | passed | failed at sign-in |
 | 6 | [49427196016](https://github.com/assertworks/azure-ai-release-gate/actions/runs/49427196016) | Pull request 4 | `a7e58e8` | 00:14:32 | passed | passed | passed | passed | first attempt failed at sign-in; second attempt approved, then refused by Azure |
-| 7 | [49583637559](https://github.com/assertworks/azure-ai-release-gate/actions/runs/49583637559) | Pull request 4 | `c3489b5` | 16:01:23 | passed | passed | passed | passed | never approved and never started; the run was cancelled by hand at 16:11:27 |
+| 7 | [49583637559](https://github.com/assertworks/azure-ai-release-gate/actions/runs/49583637559) | Pull request 4 | `c3489b5` | 16:01:23 | passed | passed | passed | passed | never approved, so no step of it ran; the run was cancelled by hand at 16:11:27 |
 
-Run 7 was cancelled because an independent review of `c3489b5` had found a gap in the correction it carried (below), and a run on that commit was no longer worth an approval.
+Run 7 was cancelled by hand because an independent review of `c3489b5` had found a gap in the correction it carried (below), and a run on that commit was no longer worth an approval.
 
 ## Three causes
 
