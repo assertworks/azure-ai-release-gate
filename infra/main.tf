@@ -13,6 +13,10 @@ locals {
 
   inference_role = "Cognitive Services OpenAI User" # call the models, nothing else
 
+  # GitHub's own statement of the subject it issues for this repository's jobs.
+  oidc_subject   = jsondecode(data.github_rest_api.oidc_subject.body)
+  subject_prefix = try(local.oidc_subject.sub_claim_prefix, "")
+
   # Identifiers and an address. None of them can sign in on its own.
   workflow_settings = {
     AZURE_CLIENT_ID       = azurerm_user_assigned_identity.pipeline.client_id
@@ -90,7 +94,7 @@ resource "azurerm_federated_identity_credential" "gate_environment" {
   name                      = "github-release-gate-environment"
   user_assigned_identity_id = azurerm_user_assigned_identity.pipeline.id
   issuer                    = "https://token.actions.githubusercontent.com"
-  subject                   = "repo:${var.repository}:environment:${github_repository_environment.gate.environment}"
+  subject                   = "${local.subject_prefix}:environment:${github_repository_environment.gate.environment}"
   audience                  = ["api://AzureADTokenExchange"]
 
   lifecycle {
@@ -101,11 +105,26 @@ resource "azurerm_federated_identity_credential" "gate_environment" {
       condition     = data.github_repository.gate.visibility == "public"
       error_message = "The repository is not public, so its release-gate environment cannot require an approval. Make it public before creating the Azure trust."
     }
+
+    # The subject above is GitHub's default form: the prefix, then the environment.
+    precondition {
+      condition     = try(local.oidc_subject.use_default, false) && local.subject_prefix != ""
+      error_message = "GitHub does not report a default subject for this repository: its subject template is customized, or the answer holds no prefix. The trust is written for the default form only."
+    }
   }
 }
 
 data "github_repository" "gate" {
   full_name = var.repository
+}
+
+# The subject prefix is read from GitHub, not built from the repository's name. For a
+# repository created since 2026-07-15 it carries the owner's and the repository's numeric
+# ids (repo:owner@id/name@id), and a trust written for the name alone matches no token.
+# https://docs.github.com/en/actions/reference/security/oidc
+# https://docs.github.com/en/rest/actions/oidc
+data "github_rest_api" "oidc_subject" {
+  endpoint = "repos/${var.repository}/actions/oidc/customization/sub"
 }
 
 data "github_user" "approver" {

@@ -44,7 +44,7 @@ flowchart LR
 | A4 | Deployment `gate-judge` | Scores groundedness | A model from a different, newer family than the answer model, so the judge does not share its blind spots. Whether it judges better has not been measured. Version pinned: a silent judge change would move the threshold. Its own deployment type |
 | A5 | Capacity limit on both deployments | A hard ceiling on spend and a known rate limit | Estimated for 12 cases, 5 runs in a row. The dataset now has 18 cases and the estimate has not been redone or measured |
 | A6 | User-assigned managed identity | The pipeline's identity | No secret and no certificate exist for it. It lives in the resource group, so removing the group removes it |
-| A7 | Federated credential: the `release-gate` environment | The only way a workflow run can sign in as A6 | Subject `repo:<owner>/<repo>:environment:release-gate`. No pull-request subject and no branch subject |
+| A7 | Federated credential: the `release-gate` environment | The only way a workflow run can sign in as A6 | Subject: the prefix GitHub reports for the repository, then `:environment:release-gate`. For a repository created since 2026-07-15 the prefix is `repo:<owner>@<owner id>/<repo>@<repo id>`; before that, `repo:<owner>/<repo>`. No pull-request subject and no branch subject |
 | A8 | GitHub environment `release-gate` with a required reviewer | A pull request runs its own copy of the workflow and the gate. No job reaches Azure until the approver allows that run | Reviewer: the approver (the repository owner unless named); administrators cannot bypass; self-review allowed because there is one maintainer |
 | A9 | Role assignment for A6 | Lets the pipeline call the models and do nothing else | *Cognitive Services OpenAI User*, scoped to A2 only |
 | A10 | Role assignment for the maintainer | Lets a developer run the gate locally with `az login` | Same role, same scope |
@@ -175,7 +175,7 @@ The README links P2 and P3. Those two pull requests are the deliverable a recrui
 2. Run L1 to L3 locally. Set the threshold from the measured spread and record it.
 3. Push. Run P1 to P4. Link the two pull requests from the README.
 
-Step 2 may show that the judge's scores move too much for a pass rate of 100%; the threshold ADR is where that is settled. Step 3 may show that the federated subjects need a different form; I6 is where that is corrected.
+Step 2 may show that the judge's scores move too much for a pass rate of 100%; the threshold ADR is where that is settled. Step 3 may show that the federated subjects need a different form; I6 is where that is corrected. It did, on 2026-12-15: the first approved gate run was refused at sign-in (`AADSTS700213`, no matching federated identity record) because GitHub issued a subject with numeric ids and the trust held the name-only form. The configuration now reads the prefix from GitHub.
 
 ## Decisions still open
 

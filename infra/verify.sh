@@ -89,8 +89,13 @@ credentials=""
 if ! present "$credentials"; then
   fail I6 "$title" "no federated credentials could be read"
 else
-  expected="$(jq -cn --arg r "$REPO" '["repo:\($r):environment:release-gate"]')"
-  if jq -e --argjson expected "$expected" '([.[].subject] | sort) == $expected
+  # GitHub states the prefix of the subject it issues. For a repository created since
+  # 2026-07-15 it carries the owner's and the repository's numeric ids.
+  prefix="$(ghq api "repos/$REPO/actions/oidc/customization/sub" --jq '.sub_claim_prefix // empty')"
+  expected="$(jq -cn --arg p "$prefix" '["\($p):environment:release-gate"]')"
+  if [ -z "$prefix" ]; then
+    fail I6 "$title" "GitHub's subject prefix for $REPO could not be read"
+  elif jq -e --argjson expected "$expected" '([.[].subject] | sort) == $expected
         and ([.[].issuer] | unique) == ["https://token.actions.githubusercontent.com"]
         and ([.[].audiences[]] | unique) == ["api://AzureADTokenExchange"]' <<<"$credentials" >/dev/null; then
     pass I6 "$title"

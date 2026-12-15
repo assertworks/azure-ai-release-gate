@@ -42,6 +42,13 @@ mock_provider "github" {
       visibility = "public"
     }
   }
+  # What GitHub answers for a repository created since 2026-07-15: the subject it issues
+  # carries the owner's and the repository's numeric ids.
+  mock_data "github_rest_api" {
+    defaults = {
+      body = "{\"use_default\":true,\"use_immutable_subject\":true,\"sub_claim_prefix\":\"repo:example-owner@1001/example-repo@2002\"}"
+    }
+  }
 }
 
 variables {
@@ -98,8 +105,8 @@ run "each_deployment_takes_its_own_deployment_type" { # A3, A4
 
 run "only_the_approved_environment_of_this_repository_can_sign_in" { # A6, A7, I6
   assert {
-    condition     = azurerm_federated_identity_credential.gate_environment.subject == "repo:example-owner/example-repo:environment:release-gate"
-    error_message = "Only a job in this repository's release-gate environment may sign in: no pull-request subject, no branch subject."
+    condition     = azurerm_federated_identity_credential.gate_environment.subject == "repo:example-owner@1001/example-repo@2002:environment:release-gate"
+    error_message = "Only a job in this repository's release-gate environment may sign in, under the subject GitHub issues for it: no pull-request subject, no branch subject."
   }
   assert {
     condition     = azurerm_federated_identity_credential.gate_environment.issuer == "https://token.actions.githubusercontent.com" && one(azurerm_federated_identity_credential.gate_environment.audience) == "api://AzureADTokenExchange"
@@ -109,6 +116,36 @@ run "only_the_approved_environment_of_this_repository_can_sign_in" { # A6, A7, I
     condition     = azurerm_federated_identity_credential.gate_environment.user_assigned_identity_id == azurerm_user_assigned_identity.pipeline.id
     error_message = "The credential belongs to the pipeline identity."
   }
+}
+
+run "the_trusted_subject_is_the_one_github_reports" { # A7, I6
+  # The prefix is read from GitHub, never built from the repository's name: GitHub decides
+  # its form, and a subject Azure does not hold is a sign-in that fails.
+  override_data {
+    target = data.github_rest_api.oidc_subject
+    values = {
+      body = "{\"use_default\":true,\"use_immutable_subject\":true,\"sub_claim_prefix\":\"repo:example-owner@3003/example-repo@4004\"}"
+    }
+  }
+  assert {
+    condition     = azurerm_federated_identity_credential.gate_environment.subject == "repo:example-owner@3003/example-repo@4004:environment:release-gate"
+    error_message = "The trusted subject must start with the prefix GitHub reports for the repository."
+  }
+}
+
+run "a_customized_subject_gets_no_azure_trust" { # A7
+  # With a customized template the subject is no longer prefix, then environment,
+  # so the trust written here would match nothing or the wrong thing.
+  command = plan
+
+  override_data {
+    target = data.github_rest_api.oidc_subject
+    values = {
+      body = "{\"use_default\":false,\"include_claim_keys\":[\"repo\",\"context\"]}"
+    }
+  }
+
+  expect_failures = [azurerm_federated_identity_credential.gate_environment]
 }
 
 run "no_run_reaches_azure_without_an_approval" { # A8
