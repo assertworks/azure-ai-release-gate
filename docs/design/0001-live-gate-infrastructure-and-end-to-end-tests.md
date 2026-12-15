@@ -1,7 +1,7 @@
 # Design 1: live gate infrastructure and end-to-end tests
 
 Date: 2026-12-12
-Status: Accepted for building on 2026-12-12. As of 2026-12-15 the whole environment is applied. Layer 0 passes, 20 of 20. In Layer 1 every check passes except I9, the rules on `main`, which are held until the gate has passed once in the pipeline. In Layer 2, L1 and L2 passed on 2026-12-15 from a developer machine, and L3 was last measured on 2026-12-14. Layer 3 has not passed: no pipeline run recorded so far has reached a model ([pipeline runs](../evidence/2026-12-15-pipeline/README.md)).
+Status: Accepted for building on 2026-12-12. As of 2026-12-15 the whole environment is applied. Layer 0 passes, 20 of 20. In Layer 1 every check passes except I9, the rules on `main`, which are held until the gate has passed once in the pipeline. In Layer 2, L1 to L3 were measured on 2026-12-14 and their reports are kept; L1 and L2 passed again on 2026-12-15 in a run of the live tests from a developer machine, which keeps no report. Layer 3 has not passed: no pipeline run recorded so far has reached a model ([pipeline runs](../evidence/2026-12-15-pipeline/README.md)).
 
 ## What this has to prove
 
@@ -44,7 +44,7 @@ flowchart LR
 | A4 | Deployment `gate-judge` | Scores groundedness | A model from a different, newer family than the answer model, so the judge does not share its blind spots. Whether it judges better has not been measured. Version pinned: a silent judge change would move the threshold. Its own deployment type |
 | A5 | Capacity limit on both deployments | A hard ceiling on spend and a known rate limit | Estimated for 12 cases, 5 runs in a row. The dataset now has 18 cases and the estimate has not been redone or measured |
 | A6 | User-assigned managed identity | The pipeline's identity | No secret and no certificate exist for it. It lives in the resource group, so removing the group removes it |
-| A7 | Federated credential: the `release-gate` environment | The only way a workflow run can sign in as A6 | Subject: the prefix GitHub reports for the repository, then `:environment:release-gate`. For a repository created since 2026-07-15 the prefix is `repo:<owner>@<owner id>/<repo>@<repo id>`; before that, `repo:<owner>/<repo>`. No pull-request subject and no branch subject |
+| A7 | Federated credential: the `release-gate` environment | The only way a workflow run can sign in as A6 | Subject: the prefix GitHub reports for the repository, then `:environment:release-gate`. For a repository created after 2026-07-15 the prefix is `repo:<owner>@<owner id>/<repo>@<repo id>`; before that, `repo:<owner>/<repo>`. No pull-request subject and no branch subject |
 | A8 | GitHub environment `release-gate` with a required reviewer | A pull request runs its own copy of the workflow and the gate. No job reaches Azure until the approver allows that run | Reviewer: the approver (the repository owner unless named); administrators cannot bypass; self-review allowed because there is one maintainer |
 | A9 | Role assignment for A6 | Lets the pipeline call the models and do nothing else | *Cognitive Services OpenAI User*, scoped to A2 only |
 | A10 | Role assignment for the maintainer | Lets a developer run the gate locally with `az login` | Same role, same scope |
@@ -97,7 +97,7 @@ Red state, observed 2026-12-12: with no resources defined, 0 passed. With the co
 
 2026-12-14: three tests added, 16 of 16 pass. Each deployment now takes its own deployment type, and a type billed for reserved capacity is refused for either model. Before the change the first of the three failed its assertion and a reserved-capacity type was accepted.
 
-2026-12-15: four tests added, 20 of 20 pass. The trusted subject starts with the prefix GitHub reports for the repository, and no trust is created when the subject template is customized, when the prefix names another repository, or when GitHub's answer holds no prefix. Before the change 3 of the 6 tests then in the file failed; removing each safeguard in turn fails a test.
+2026-12-15: four tests added in two commits, 20 of 20 pass. The trusted subject starts with the prefix GitHub reports for the repository, and no trust is created when the subject template is customized, when the prefix names another repository, or when GitHub's answer holds no prefix. With the first commit's tests written and the configuration unchanged, 3 of the 6 tests that ran failed and 12 were skipped; with the second commit's, the test for another repository's prefix failed. Removing each safeguard in turn fails a test.
 
 | Test | Proves |
 |---|---|

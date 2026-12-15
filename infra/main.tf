@@ -130,7 +130,7 @@ data "github_repository" "gate" {
 }
 
 # The subject prefix is read from GitHub, not built from the repository's name. For a
-# repository created since 2026-07-15 it carries the owner's and the repository's numeric
+# repository created after 2026-07-15 it carries the owner's and the repository's numeric
 # ids (repo:owner@id/name@id), and a trust written for the name alone matches no token.
 # https://docs.github.com/en/actions/reference/security/oidc
 # https://docs.github.com/en/rest/actions/oidc

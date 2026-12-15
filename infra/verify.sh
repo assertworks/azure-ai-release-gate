@@ -89,7 +89,7 @@ credentials=""
 if ! present "$credentials"; then
   fail I6 "$title" "no federated credentials could be read"
 else
-  # GitHub states the prefix of the subject it issues. For a repository created since
+  # GitHub states the prefix of the subject it issues. For a repository created after
   # 2026-07-15 it carries the owner's and the repository's numeric ids.
   answer="$(ghq api "repos/$REPO/actions/oidc/customization/sub")"
   prefix="$(jq -r '.sub_claim_prefix // empty' <<<"${answer:-null}" 2>/dev/null)"

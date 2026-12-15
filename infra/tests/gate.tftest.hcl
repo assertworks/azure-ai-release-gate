@@ -42,7 +42,7 @@ mock_provider "github" {
       visibility = "public"
     }
   }
-  # What GitHub answers for a repository created since 2026-07-15: the subject it issues
+  # What GitHub answers for a repository created after 2026-07-15: the subject it issues
   # carries the owner's and the repository's numeric ids.
   mock_data "github_rest_api" {
     defaults = {
