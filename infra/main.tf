@@ -17,6 +17,10 @@ locals {
   oidc_subject   = jsondecode(data.github_rest_api.oidc_subject.body)
   subject_prefix = try(local.oidc_subject.sub_claim_prefix, "")
 
+  # The prefix must name this repository: its owner and its name, each alone or followed
+  # by @ and a numeric id. A dot is the only character a name may hold that a pattern reads specially.
+  subject_prefix_pattern = "^repo:${replace(lower(split("/", var.repository)[0]), ".", "\\.")}(@[0-9]+)?/${replace(lower(local.repository_name), ".", "\\.")}(@[0-9]+)?$"
+
   # Identifiers and an address. None of them can sign in on its own.
   workflow_settings = {
     AZURE_CLIENT_ID       = azurerm_user_assigned_identity.pipeline.client_id
@@ -108,8 +112,15 @@ resource "azurerm_federated_identity_credential" "gate_environment" {
 
     # The subject above is GitHub's default form: the prefix, then the environment.
     precondition {
-      condition     = try(local.oidc_subject.use_default, false) && local.subject_prefix != ""
-      error_message = "GitHub does not report a default subject for this repository: its subject template is customized, or the answer holds no prefix. The trust is written for the default form only."
+      condition     = try(local.oidc_subject.use_default, false)
+      error_message = "GitHub does not report a default subject for this repository: its subject template is customized. The trust is written for the default form only."
+    }
+
+    # GitHub answers for the repository the name resolves to, which after a rename or a
+    # transfer can be another one. Only this repository's jobs may be trusted.
+    precondition {
+      condition     = can(regex(local.subject_prefix_pattern, lower(local.subject_prefix)))
+      error_message = "The subject prefix GitHub reports does not name this repository, or the answer holds no prefix. No trust is created for it."
     }
   }
 }

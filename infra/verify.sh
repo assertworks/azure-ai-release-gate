@@ -91,10 +91,18 @@ if ! present "$credentials"; then
 else
   # GitHub states the prefix of the subject it issues. For a repository created since
   # 2026-07-15 it carries the owner's and the repository's numeric ids.
-  prefix="$(ghq api "repos/$REPO/actions/oidc/customization/sub" --jq '.sub_claim_prefix // empty')"
+  answer="$(ghq api "repos/$REPO/actions/oidc/customization/sub")"
+  prefix="$(jq -r '.sub_claim_prefix // empty' <<<"${answer:-null}" 2>/dev/null)"
   expected="$(jq -cn --arg p "$prefix" '["\($p):environment:release-gate"]')"
   if [ -z "$prefix" ]; then
     fail I6 "$title" "GitHub's subject prefix for $REPO could not be read"
+  elif ! jq -e '.use_default == true' <<<"$answer" >/dev/null; then
+    fail I6 "$title" "the repository's subject template is customized, so the subject is not prefix then environment"
+  elif ! jq -en --arg p "$prefix" --arg r "$REPO" '
+        ($r | ascii_downcase | split("/") | map(gsub("\\."; "\\."))) as [$owner, $name]
+        | $p | ascii_downcase | test("^repo:" + $owner + "(@[0-9]+)?/" + $name + "(@[0-9]+)?$")' >/dev/null; then
+    # GitHub answers for the repository the name resolves to; after a rename that can be another one.
+    fail I6 "$title" "the prefix GitHub reports, $prefix, does not name $REPO"
   elif jq -e --argjson expected "$expected" '([.[].subject] | sort) == $expected
         and ([.[].issuer] | unique) == ["https://token.actions.githubusercontent.com"]
         and ([.[].audiences[]] | unique) == ["api://AzureADTokenExchange"]' <<<"$credentials" >/dev/null; then

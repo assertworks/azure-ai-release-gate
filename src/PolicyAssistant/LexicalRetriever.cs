@@ -1,10 +1,6 @@
 namespace PolicyAssistant;
 
 /// <summary>
-/// In-memory BM25 retrieval over the corpus. Deterministic: the same question always
-/// returns the same passages in the same order, so retrieval never adds noise to a gate run.
-/// </summary>
-/// <summary>
 /// The ranking steps of the retriever. Every step is on in the shipped retriever. A test switches
 /// one off to seed a defect and see whether the retrieval check notices.
 /// </summary>
@@ -16,6 +12,10 @@ internal sealed record RetrieverBehavior(
     bool StrongestFirst = true,
     int? ReturnAtMost = null);
 
+/// <summary>
+/// In-memory BM25 retrieval over the corpus. Deterministic: the same question always
+/// returns the same passages in the same order, so retrieval never adds noise to a gate run.
+/// </summary>
 public sealed class LexicalRetriever
 {
     private const double K1 = 1.2;

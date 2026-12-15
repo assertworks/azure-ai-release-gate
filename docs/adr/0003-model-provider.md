@@ -1,7 +1,7 @@
 # 3. Azure OpenAI with a federated identity as the gate's model provider
 
 Date: 2026-12-12
-Status: Accepted. Exercised on 2026-12-14 from a developer machine signed in with `az login` ([reports](../evidence/2026-12-14-azure-openai/README.md)). The pipeline's federated sign-in has not been exercised.
+Status: Accepted. Exercised on 2026-12-14 from a developer machine signed in with `az login` ([reports](../evidence/2026-12-14-azure-openai/README.md)). The pipeline's federated sign-in was attempted once, on 2026-12-15, and refused: the trust named the repository without the numeric ids GitHub now puts in the subject. The trust was corrected the same day and has not yet been used ([pipeline runs](../evidence/2026-12-15-pipeline/README.md)).
 
 ## Context
 

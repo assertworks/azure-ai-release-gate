@@ -68,10 +68,10 @@ public sealed record GoldenDataset(string Version, IReadOnlyList<GoldenCase> Cas
     }
 }
 
-/// <summary>The versioned release criterion.</summary>
 /// <summary>The retrieval criterion: the share of answerable cases whose expected passage must be among those the assistant is given.</summary>
 public sealed record RetrievalPolicy(double MinHitRate);
 
+/// <summary>The versioned release criterion.</summary>
 public sealed record GatePolicy(string Metric, double PassScore, double MinPassRate, string RequiredMode, RetrievalPolicy? Retrieval = null)
 {
     public static GatePolicy Load(string path)

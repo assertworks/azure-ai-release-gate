@@ -1,6 +1,6 @@
 # Evidence
 
-Each dated folder holds reports written by a run of the gate, with a short description of what was run.
+Each dated folder holds reports written by a run of the gate, with a short description of what was run. The one exception is [`2026-12-15-pipeline`](2026-12-15-pipeline/README.md): a record of every pipeline run, written by hand from GitHub's run records, because no pipeline run has yet reached the step that writes a report.
 
 ## Commit ids in the reports
 

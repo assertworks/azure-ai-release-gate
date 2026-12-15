@@ -1,7 +1,7 @@
 # Design 1: live gate infrastructure and end-to-end tests
 
 Date: 2026-12-12
-Status: Accepted for building on 2026-12-12. The Terraform configuration, scripts and tests exist; nothing has been planned or applied against a subscription and no live test has passed.
+Status: Accepted for building on 2026-12-12. As of 2026-12-15 the whole environment is applied. Layer 0 passes, 20 of 20. In Layer 1 every check passes except I9, the rules on `main`, which are held until the gate has passed once in the pipeline. In Layer 2, L1 and L2 passed on 2026-12-15 from a developer machine, and L3 was last measured on 2026-12-14. Layer 3 has not passed: no pipeline run recorded so far has reached a model ([pipeline runs](../evidence/2026-12-15-pipeline/README.md)).
 
 ## What this has to prove
 
@@ -97,12 +97,14 @@ Red state, observed 2026-12-12: with no resources defined, 0 passed. With the co
 
 2026-12-14: three tests added, 16 of 16 pass. Each deployment now takes its own deployment type, and a type billed for reserved capacity is refused for either model. Before the change the first of the three failed its assertion and a reserved-capacity type was accepted.
 
+2026-12-15: four tests added, 20 of 20 pass. The trusted subject starts with the prefix GitHub reports for the repository, and no trust is created when the subject template is customized, when the prefix names another repository, or when GitHub's answer holds no prefix. Before the change 3 of the 6 tests then in the file failed; removing each safeguard in turn fails a test.
+
 | Test | Proves |
 |---|---|
 | The model resource accepts no key | A2 |
 | Both deployments are pinned and capped | A3 to A5 |
 | Each deployment takes its own deployment type; a type billed for reserved capacity is refused | A3 to A5 |
-| Only the approved environment of this repository can sign in; no run reaches Azure without an approval | A6 to A8 |
+| Only the approved environment of this repository can sign in, under the subject GitHub reports; a customized subject, another repository's subject or a missing one gets no trust; no run reaches Azure without an approval | A6 to A8 |
 | The pipeline can call the models and nothing else | A9 |
 | No maintainer is granted unless named; a named one gets the same narrow role | A10 |
 | The repository gets four variables and no secret; nothing that could sign in is output | G2 |

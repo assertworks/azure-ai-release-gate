@@ -19,7 +19,7 @@ The decision is the exit code: 0 releases, 1 blocks, 2 means the run could not b
 
 ## What it does not show
 
-- **A pipeline.** This runs from a developer machine. The workflow that makes the same decision on a pull request is written and has not yet run.
+- **A pipeline.** This runs from a developer machine. The workflow that makes the same decision on a pull request has run, and no run recorded so far has reached a model: the one approved attempt was refused at the Azure sign-in ([pipeline runs](evidence/2026-12-15-pipeline/README.md)).
 - **An invented answer being caught.** With the prompt as it now ships, the regressed prompt still declines the four unanswerable questions, in its own words. The gate blocks it because a refusal must use the exact sentence, which is a deliberate rule: wording a downstream system can rely on. In five measured runs the judge model scored those reworded refusals at or above the pass score 16 times out of 20, so the golden labels, not the judge, are what block them.
 - **A stable judge.** The judge has scored identical text differently from run to run. The gate's decision has been the same in five runs out of five for each prompt; the judge's individual scores have not.
 

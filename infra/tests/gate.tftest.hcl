@@ -138,10 +138,39 @@ run "a_customized_subject_gets_no_azure_trust" { # A7
   # so the trust written here would match nothing or the wrong thing.
   command = plan
 
+  # The prefix is right, so only the customized template can refuse this plan.
   override_data {
     target = data.github_rest_api.oidc_subject
     values = {
-      body = "{\"use_default\":false,\"include_claim_keys\":[\"repo\",\"context\"]}"
+      body = "{\"use_default\":false,\"include_claim_keys\":[\"repo\",\"context\"],\"sub_claim_prefix\":\"repo:example-owner@1001/example-repo@2002\"}"
+    }
+  }
+
+  expect_failures = [azurerm_federated_identity_credential.gate_environment]
+}
+
+run "another_repositorys_subject_gets_no_azure_trust" { # A7
+  # GitHub answers for the repository it resolves the name to. After a rename or a transfer
+  # that could be a different one, and its jobs must not be the ones Azure trusts.
+  command = plan
+
+  override_data {
+    target = data.github_rest_api.oidc_subject
+    values = {
+      body = "{\"use_default\":true,\"use_immutable_subject\":true,\"sub_claim_prefix\":\"repo:example-owner@1001/other-repo@5005\"}"
+    }
+  }
+
+  expect_failures = [azurerm_federated_identity_credential.gate_environment]
+}
+
+run "an_answer_with_no_prefix_gets_no_azure_trust" { # A7
+  command = plan
+
+  override_data {
+    target = data.github_rest_api.oidc_subject
+    values = {
+      body = "{\"use_default\":true,\"use_immutable_subject\":true}"
     }
   }
 
